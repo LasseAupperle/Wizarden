@@ -1,3 +1,5 @@
+import plugin from 'tailwindcss/plugin';
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
@@ -5,35 +7,36 @@ export default {
     extend: {
       colors: {
         bg: 'var(--bg)',
-        surface: 'var(--surface)',
-        elevated: 'var(--elevated)',
-        line: 'var(--border)',
-        accent: { DEFAULT: 'var(--accent)', strong: 'var(--accent-strong)' },
-        gold: 'var(--gold)',
+        panel: 'var(--panel)',
+        well: 'var(--well)',
+        line: 'var(--line)',
+        hair: 'var(--hair)',
+        accent: {
+          DEFAULT: 'var(--accent)',
+          ink: 'var(--on-accent)',
+          text: 'var(--accent-text)',
+        },
+        gold: { DEFAULT: 'var(--gold)', line: 'var(--gold-line)' },
         ink: 'var(--text)',
         muted: 'var(--text-secondary)',
         positive: 'var(--positive)',
         negative: 'var(--negative)',
-        suit: {
-          red: 'var(--suit-red)',
-          blue: 'var(--suit-blue)',
-          green: 'var(--suit-green)',
-          yellow: 'var(--suit-yellow)',
-        },
       },
       fontFamily: {
-        display: ['Cinzel', 'Georgia', 'serif'],
-        ui: ['Outfit', 'system-ui', 'sans-serif'],
+        head: 'var(--font-head)',
+        ui: 'var(--font-ui)',
       },
       borderRadius: {
-        card: 'var(--radius-card)',
         ui: 'var(--radius-ui)',
+        icon: 'var(--radius-icon)',
+        pill: 'var(--radius-pill)',
       },
-      boxShadow: {
-        card: 'var(--shadow-card)',
-        sheet: 'var(--shadow-sheet)',
-      },
+      // PC layout: same breakpoint as useIsWide()
+      screens: { wide: '1024px' },
     },
   },
-  plugins: [],
+  plugins: [
+    // `stone:` = only in the Rune stone look
+    plugin(({ addVariant }) => addVariant('stone', ':root[data-look="runestone"] &')),
+  ],
 };

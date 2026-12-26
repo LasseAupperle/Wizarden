@@ -758,3 +758,11 @@ Built after the v0.2.0 interface review; supersedes the bottom-sheet decision UI
 - **Phone game layout.** The game screen fits the viewport (`.app-frame.fit-screen`); the hand is fanned into ≤2 rows (`layoutHand`), cards carry a corner index; touch uses tap-to-lift then tap-to-play; bids use a stepper beyond 11 options and show bids-so-far vs cards.
 - **PC game layout (≥1024px).** `WideTable`: seats on an ellipse in play order (you at the bottom), played cards in front of seats, trump in the centre, round summary in the centre at round end; scoreboard side panel; keyboard play. Landing/lobby/game over keep the centred column.
 - **i18n.** Every game-screen string, suit/card name, decision prompt and error message is translated (en/nl/de); only the long rules texts stay English.
+
+## 26. Look v0.4.0 (Bookplate + Rune stone)
+
+Supersedes the visual style of §13/§14 (fonts, card faces, colours, centred PC column). Decisions, pictures and rules for new screens: [`docs/design/README.md`](./docs/design/README.md).
+
+- **Two looks × two brightness levels.** `data-look` (`bookplate` | `runestone`) and `data-theme` (`dark` | `light`) on `:root`; the player's own choice (`ThemeLook` in shared, stored on the device). Never sent to the server.
+- **Witch.** Step 1: tap a card in the trick on the table; step 2: tap a card in the hand. Same `witchSwap` intent as before.
+- **PC.** Start, lobby and game over use two pages / panels instead of a centred phone column.

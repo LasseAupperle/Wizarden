@@ -2,25 +2,21 @@ import { useEffect, useRef } from 'react';
 import { selectScreen, useGameStore } from './store/gameStore.js';
 import { getSocket } from './net/socket.js';
 import { applyLanguage, applyTheme } from './lib/theme.js';
-import { ConnectionBanner } from './components/ConnectionBanner.js';
 import { ErrorToasts } from './components/ErrorToasts.js';
 import { RotateHint } from './components/RotateHint.js';
 import { Landing } from './screens/Landing.js';
 import { Lobby } from './screens/Lobby.js';
 import { Game } from './screens/Game.js';
 import { GameOver } from './screens/GameOver.js';
-import { useIsWide } from './components/game/useMedia.js';
-import { cn } from './lib/cn.js';
 
 export default function App() {
   const game = useGameStore((s) => s.game);
   const settings = useGameStore((s) => s.settings);
   const frameRef = useRef<HTMLDivElement>(null);
-  const wide = useIsWide();
 
   // Connect once; apply persisted theme/language.
   useEffect(() => {
-    applyTheme(settings.theme);
+    applyTheme(settings.theme, settings.look);
     applyLanguage(settings.language);
     getSocket();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -35,19 +31,9 @@ export default function App() {
   }, [screen]);
 
   return (
-    <div className="min-h-dvh text-ink">
+    <div className="h-full text-ink">
       <RotateHint />
-      <div
-        ref={frameRef}
-        tabIndex={-1}
-        className={cn(
-          'app-frame flex flex-col outline-none',
-          // the game fills exactly one screen; on PC it gets the wide table
-          screen === 'game' && 'fit-screen',
-          screen === 'game' && wide && 'wide',
-        )}
-      >
-        <ConnectionBanner />
+      <div ref={frameRef} tabIndex={-1} className="app-frame">
         <ErrorToasts />
         {screen === 'landing' && <Landing />}
         {screen === 'lobby' && game && <Lobby game={game} />}

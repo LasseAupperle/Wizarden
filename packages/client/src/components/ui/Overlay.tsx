@@ -9,6 +9,8 @@ interface OverlayProps {
   /** 'center' = Modal, 'bottom' = Sheet. */
   placement?: 'center' | 'bottom';
   labelledBy?: string;
+  /** wider on PC (score table) */
+  roomy?: boolean;
 }
 
 const FOCUSABLE =
@@ -21,6 +23,7 @@ export function Overlay({
   children,
   placement = 'center',
   labelledBy,
+  roomy,
 }: OverlayProps) {
   const ref = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
@@ -59,15 +62,14 @@ export function Overlay({
 
   if (!open) return null;
 
-  // Portal to <body> so the overlay escapes any ancestor that establishes a
-  // containing block (e.g. the TopBar's backdrop-filter), which would otherwise
-  // pin `position: fixed` to the bar instead of the viewport.
+  // Portal to <body> so the overlay escapes any ancestor that would pin
+  // `position: fixed` to itself instead of the viewport.
   return createPortal(
     <div
       className={cn(
-        'fixed inset-0 z-50 flex bg-black/60 backdrop-blur-sm',
-        placement === 'center' ? 'items-center justify-center p-4' : 'items-end justify-center',
-        'pt-[env(safe-area-inset-top)]',
+        'fixed inset-0 z-50 flex justify-center bg-[var(--scrim)]',
+        'pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(1rem,env(safe-area-inset-top))]',
+        placement === 'center' ? 'items-center' : 'items-end wide:items-center',
       )}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -80,10 +82,8 @@ export function Overlay({
         aria-labelledby={labelledBy}
         tabIndex={-1}
         className={cn(
-          'bg-surface text-ink outline-none',
-          placement === 'center'
-            ? 'w-full max-w-md rounded-ui border border-line shadow-card max-h-[85vh] overflow-y-auto'
-            : 'w-full max-w-md rounded-t-2xl border-t border-line shadow-sheet max-h-[88vh] overflow-y-auto pb-[env(safe-area-inset-bottom)]',
+          'plaque animate-pop flex max-h-full w-full flex-col overflow-hidden text-ink outline-none',
+          roomy ? 'max-w-lg wide:max-w-2xl' : 'max-w-md wide:max-w-lg',
         )}
       >
         {children}

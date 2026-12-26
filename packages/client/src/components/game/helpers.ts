@@ -47,3 +47,6 @@ export const nameOf = (game: ClientGameState, seat: number | null | undefined): 
 /** Sum of bids placed so far this round. */
 export const bidsSoFar = (game: ClientGameState): number =>
   game.players.reduce((sum, p) => sum + (p.inPlay && p.bid != null ? p.bid : 0), 0);
+
+/** Points with their sign: +30 / −10. */
+export const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);

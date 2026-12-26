@@ -9,17 +9,34 @@ describe('storage (persistence §18)', () => {
       sound: true,
       animations: true,
       theme: 'dark',
+      look: 'bookplate',
       language: 'en',
     });
   });
 
   it('persists and reloads settings', () => {
-    storage.setSettings({ sound: false, animations: true, theme: 'light', language: 'nl' });
+    storage.setSettings({
+      sound: false,
+      animations: true,
+      theme: 'light',
+      look: 'runestone',
+      language: 'nl',
+    });
     expect(storage.getSettings()).toEqual({
       sound: false,
       animations: true,
       theme: 'light',
+      look: 'runestone',
       language: 'nl',
+    });
+  });
+
+  it('gives players from before the looks existed the default look', () => {
+    localStorage.setItem('wizarden.settings', JSON.stringify({ theme: 'light', language: 'de' }));
+    expect(storage.getSettings()).toMatchObject({
+      theme: 'light',
+      language: 'de',
+      look: 'bookplate',
     });
   });
 

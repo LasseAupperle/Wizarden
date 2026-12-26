@@ -3,6 +3,28 @@
 All packages (`wizarden`, `@wizarden/shared`, `@wizarden/server`, `@wizarden/client`)
 share one version, bumped on every delivered build.
 
+## 0.4.0 — 2026-12-26
+
+New look for the whole game: an old-world wizard style in two themes. The rules
+and the server are unchanged.
+
+- **Two themes, each dark and light:** _Bookplate_ (engraved cards in an open
+  spellbook) and _Rune stone_ (carved cards in a stone circle). Every player picks
+  their own in Settings, next to brightness; the choice stays on their device.
+- **New card art:** drawn portraits for the Wizard, the Jester and all nine
+  special cards, in both themes. Suits keep red, blue, green and yellow, each with
+  a sign: planets in Bookplate, runes in Rune stone.
+- **Every screen redrawn** for phone and PC: start, lobby, table, choices, round
+  summary, scoreboard, game over, menus and rules. On PC the start, lobby and game
+  over screens now use the full width.
+- **Witch:** tap the card on the table to take it, then tap one of your own to
+  give back. You can change your mind before giving.
+- **Small phones:** the trick shrinks to stay clear of the choice panel, player
+  boxes and panels get shorter, and nothing overlaps with six players.
+- Long scoreboards open at the newest round, with the names repeated above the totals.
+- Players with the same score now share a place in the rankings.
+- Design notes and pictures are in `docs/design/`.
+
 ## 0.3.0 — 2026-11-08
 
 Interface overhaul from the phone/PC interface review.

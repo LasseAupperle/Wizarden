@@ -42,6 +42,8 @@ export function roundsForMode(fullRounds: number, mode: GameMode): number {
 export type Locale = 'en' | 'nl' | 'de';
 export const LOCALES: readonly Locale[] = ['en', 'nl', 'de'] as const;
 export type ThemeMode = 'light' | 'dark';
+/** Visual theme, picked by each player on their own device. */
+export type ThemeLook = 'bookplate' | 'runestone';
 
 // Juggler ranks at 7.5, Cloud at 9.75 (within their announced suit).
 export const JUGGLER_RANK = 7.5;

@@ -13,6 +13,8 @@ import { intents } from '../net/socket.js';
 
 type View = null | 'settings' | 'howto' | 'rules';
 
+const ITEM = '!justify-start min-h-[52px]';
+
 /** Always-available app menu (§13): settings, how-to-play, full rules, leave. */
 export function AppMenu() {
   const t = useT();
@@ -33,26 +35,27 @@ export function AppMenu() {
       </IconButton>
 
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={t('menu')}>
-        <div className="flex flex-col gap-2">
-          <Button variant="secondary" fullWidth onClick={() => open('settings')}>
-            <Settings size={18} aria-hidden /> {t('settings')}
+        <div className="flex flex-col gap-2.5">
+          <Button variant="secondary" fullWidth className={ITEM} onClick={() => open('settings')}>
+            <Settings size={22} aria-hidden /> {t('settings')}
           </Button>
-          <Button variant="secondary" fullWidth onClick={() => open('howto')}>
-            <CircleHelp size={18} aria-hidden /> {t('howToPlay')}
+          <Button variant="secondary" fullWidth className={ITEM} onClick={() => open('howto')}>
+            <CircleHelp size={22} aria-hidden /> {t('howToPlay')}
           </Button>
-          <Button variant="secondary" fullWidth onClick={() => open('rules')}>
-            <BookOpen size={18} aria-hidden /> {t('fullRules')}
+          <Button variant="secondary" fullWidth className={ITEM} onClick={() => open('rules')}>
+            <BookOpen size={22} aria-hidden /> {t('fullRules')}
           </Button>
           {inRoom && (
             <Button
               variant="destructive"
               fullWidth
+              className={ITEM}
               onClick={() => {
                 setMenuOpen(false);
                 setConfirmLeave(true);
               }}
             >
-              <LogOut size={18} aria-hidden /> {t('leaveGame')}
+              <LogOut size={22} aria-hidden /> {t('leaveGame')}
             </Button>
           )}
         </div>

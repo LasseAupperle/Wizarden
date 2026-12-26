@@ -1,100 +1,9 @@
 @import './theme.css';
+@import './cards.css';
+@import './scene.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-/* ---- playful party-game utilities (§14 feel) ---- */
-.bg-grad-accent {
-  background-image: var(--grad-accent);
-}
-.bg-grad-gold {
-  background-image: var(--grad-gold);
-}
-/* gradient wordmark text */
-.wordmark {
-  background-image: var(--grad-wordmark);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  background-size: 200% auto;
-  animation: wordmark-shift 6s ease-in-out infinite alternate;
-}
-@keyframes wordmark-shift {
-  from {
-    background-position: 0% center;
-  }
-  to {
-    background-position: 100% center;
-  }
-}
-
-/* pop-in (sheets, winner card) */
-@keyframes pop-in {
-  0% {
-    opacity: 0;
-    transform: scale(0.85);
-  }
-  60% {
-    transform: scale(1.04);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-.animate-pop {
-  animation: pop-in 320ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
-}
-
-/* soft trophy bounce */
-@keyframes bounce-soft {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-10px);
-  }
-}
-.animate-bounce-soft {
-  animation: bounce-soft 1.6s ease-in-out infinite;
-}
-
-/* gentle float for decorative landing cards */
-@keyframes drift {
-  0%,
-  100% {
-    transform: translateY(0) rotate(var(--rot, 0deg));
-  }
-  50% {
-    transform: translateY(-14px) rotate(var(--rot, 0deg));
-  }
-}
-.animate-drift {
-  animation: drift var(--dur, 7s) ease-in-out infinite;
-}
-
-/* confetti burst (GameOver) — no dependency */
-@keyframes confetti-fall {
-  0% {
-    opacity: 1;
-    transform: translateY(-10vh) rotate(0deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(105vh) rotate(720deg);
-  }
-}
-.confetti-piece {
-  position: fixed;
-  top: 0;
-  width: 9px;
-  height: 14px;
-  border-radius: 2px;
-  pointer-events: none;
-  z-index: 40;
-  animation: confetti-fall var(--dur, 2.8s) linear var(--delay, 0s) forwards;
-}
 
 html,
 body,
@@ -104,44 +13,31 @@ body,
 
 body {
   margin: 0;
-  /* Subtle mystical glow so wide desktop screens aren't a flat black void
-     beside the centred phone-width app frame. */
-  background:
-    radial-gradient(1100px 560px at 50% -8%, rgba(124, 92, 255, 0.16), transparent 60%),
-    radial-gradient(900px 600px at 100% 110%, rgba(217, 164, 65, 0.06), transparent 55%), var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
+  font-weight: var(--body-weight);
+  font-size: 17px;
+  font-variant-numeric: lining-nums;
+  overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
-  /* honour device safe areas (notches / home indicator) */
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-    env(safe-area-inset-left);
 }
 
-/* The centred app frame: full-bleed on phones, a delineated column on desktop. */
+/* ---- the app frame: exactly one screen, content scrolls inside ---- */
 .app-frame {
   position: relative;
   margin-inline: auto;
   width: 100%;
-  max-width: 30rem; /* ~480px phone width */
-  min-height: 100dvh;
-  background: var(--bg);
-}
-@media (min-width: 32rem) {
-  .app-frame {
-    border-inline: 1px solid var(--border);
-    box-shadow: 0 0 60px -10px rgba(0, 0, 0, 0.6);
-  }
-}
-/* The game screen fills exactly one screen (no page scroll while playing). */
-.app-frame.fit-screen {
-  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  min-height: 0;
+  max-width: 30rem; /* one phone-wide column on tablets */
+  height: 100dvh;
   overflow: hidden;
+  /* `hidden` can still be scrolled by focus or script, which left the screen shifted */
+  overflow: clip;
 }
-/* PC: the game screen gets a wide table layout (Game.tsx / WideTable). */
-.app-frame.wide {
-  max-width: 84rem;
+@media (min-width: 1024px) {
+  .app-frame {
+    max-width: none;
+  }
 }
 /* The frame receives focus on screen change for screen readers; never draw a
    ring around the whole app. */
@@ -150,85 +46,283 @@ body {
   outline: none;
 }
 
-h1,
-h2,
-.font-display {
-  font-family: var(--font-display);
-  letter-spacing: 0.02em;
+/* Content inside the frame drawing; also clears notches / home indicators. */
+.screen {
+  position: relative;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  padding: max(var(--pad-top), env(safe-area-inset-top) + 8px)
+    max(var(--pad-x), env(safe-area-inset-right) + 8px)
+    max(var(--pad-bottom), env(safe-area-inset-bottom) + 6px)
+    max(var(--pad-x), env(safe-area-inset-left) + 8px);
+}
+/* Scrolls inside the page; keeps focus rings and card shadows unclipped. */
+.scroll-y {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+@layer components {
+  /* ---- type ---- */
+  /* Display text: sizes are given for Bookplate (--fs); Rune stone scales down. */
+  .display {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    font-size: calc(var(--fs, 25px) * var(--display-scale));
+    line-height: 1;
+  }
+  .head {
+    margin: 0;
+    font-family: var(--font-head);
+    font-weight: 400;
+    line-height: 1.15;
+    color: var(--accent-text);
+  }
+  .modal-title {
+    color: var(--accent-text);
+  }
+  :root[data-look='runestone'] .modal-title {
+    color: var(--text);
+  }
+  /* big names on the scene (start screen, winner) */
+  .big-title {
+    color: var(--title);
+    text-shadow: 0 2px 3px rgba(0, 0, 0, 0.6);
+  }
+  :root[data-look='runestone'] .big-title {
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+  :root[data-theme='light'] .big-title {
+    text-shadow: none;
+  }
+  :root[data-look='runestone'][data-theme='light'] .big-title {
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+
+  /* ---- surfaces ---- */
+  .panel {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-ui);
+    background: var(--panel);
+  }
+  /* Text that sits straight on the scene: the book's page is calm enough, the
+   stone circle's landscape needs a small plate behind it. */
+  :root[data-look='runestone'] .on-scene {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+  }
+  /* Groups that are printed on the page (book) or on a panel (stone). */
+  :root[data-look='runestone'] .page-group {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--panel);
+    padding: 20px 24px;
+  }
+  .choice-panel {
+    border: 1.5px solid var(--gold-line);
+    border-radius: var(--radius-ui);
+    background: var(--panel);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  }
+  :root[data-look='runestone'] .choice-panel {
+    border-color: var(--accent);
+  }
+  .plaque {
+    border: 2px solid var(--plaque-border);
+    border-radius: var(--radius-plaque);
+    background: var(--plaque);
+    box-shadow: var(--plaque-shadow);
+  }
+  .lift {
+    border: 1.5px solid var(--line);
+    background: var(--lift);
+  }
+  .caption {
+    border: 1.5px solid var(--gold-line);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--gold);
+    font-family: var(--font-head);
+    font-weight: 400;
+  }
+  :root[data-look='runestone'] .caption {
+    border-radius: 999px;
+  }
+  .input {
+    width: 100%;
+    min-width: 0;
+    height: 48px;
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius-ui);
+    background: var(--panel);
+    padding: 0 14px;
+    color: var(--text);
+    font-size: 19px;
+    font-weight: 600;
+  }
+  .input::placeholder {
+    color: inherit;
+    opacity: 0.65;
+  }
+  .medal {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 1.5px solid var(--line);
+    border-radius: 50%;
+  }
+  :root[data-look='runestone'] .medal {
+    border-radius: 10px;
+  }
+  .medal[data-place='1'],
+  .medal[data-place='2'],
+  .medal[data-place='3'] {
+    color: #2a1a08;
+    border-width: 2px;
+  }
+  .medal[data-place='1'] {
+    border-color: #8a5a12;
+    background: radial-gradient(circle at 35% 30%, #ffe6a3, #d9a02f);
+  }
+  .medal[data-place='2'] {
+    border-color: #6d7478;
+    background: radial-gradient(circle at 35% 30%, #ffffff, #b4bcc0);
+  }
+  .medal[data-place='3'] {
+    border-color: #7a4320;
+    background: radial-gradient(circle at 35% 30%, #f3c49c, #c07a45);
+  }
+
+  /* ---- cards on the table ---- */
+  .card-ring {
+    box-shadow: 0 0 0 3px var(--gold-line);
+  }
+  :root[data-look='runestone'] .card-ring {
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+  .card-loser {
+    filter: var(--lose-filter);
+  }
+  @keyframes win-glow {
+    0%,
+    100% {
+      box-shadow:
+        0 0 0 3px var(--win-ring),
+        0 0 14px 3px var(--win-glow);
+    }
+    50% {
+      box-shadow:
+        0 0 0 3px var(--win-ring),
+        0 0 28px 7px var(--win-glow);
+    }
+  }
+  .animate-win {
+    /* static highlight first, so it survives reduced motion */
+    box-shadow:
+      0 0 0 3px var(--win-ring),
+      0 0 24px 5px var(--win-glow);
+    animation: win-glow 1.2s ease-in-out infinite;
+  }
+  @keyframes card-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.9);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .animate-card-in {
+    animation: card-in 200ms ease-out;
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .animate-pop {
+    animation: pop-in 220ms ease-out both;
+  }
+  /* whose turn it is */
+  @keyframes turn-pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+    50% {
+      box-shadow:
+        0 0 0 2px var(--accent),
+        0 0 14px 2px var(--accent);
+    }
+  }
+  .animate-turn {
+    box-shadow: 0 0 0 2px var(--accent);
+    animation: turn-pulse 1.8s ease-in-out infinite;
+  }
+
+  /* confetti burst (GameOver) — no dependency */
+  @keyframes confetti-fall {
+    0% {
+      opacity: 1;
+      transform: translateY(-10vh) rotate(0deg);
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(105vh) rotate(720deg);
+    }
+  }
+  .confetti-piece {
+    position: fixed;
+    top: 0;
+    width: 9px;
+    height: 14px;
+    border-radius: 2px;
+    pointer-events: none;
+    z-index: 40;
+    animation: confetti-fall var(--dur, 2.8s) linear var(--delay, 0s) both;
+  }
+
+  .btn-primary {
+    border: var(--accent-rim);
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow:
+      0 3px 8px rgba(0, 0, 0, 0.35),
+      var(--accent-inner);
+  }
+  .winner-name {
+    color: var(--winner);
+  }
+  :root {
+    --winner: #f3cb74;
+  }
+  :root[data-theme='light'] {
+    --winner: #7a1f12;
+  }
+  :root[data-look='runestone'][data-theme='light'] {
+    --winner: #5c3a04;
+  }
 }
 
 /* visible keyboard focus everywhere (accessibility, §19) */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--accent-text);
   outline-offset: 2px;
-  border-radius: 6px;
-}
-
-/* the winning card of a finished trick */
-@keyframes win-glow {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 2px var(--gold),
-      0 0 14px 2px rgba(217, 164, 65, 0.35);
-  }
-  50% {
-    box-shadow:
-      0 0 0 2px var(--gold),
-      0 0 26px 6px rgba(217, 164, 65, 0.55);
-  }
-}
-.animate-win {
-  /* static highlight first, so it survives reduced motion */
-  box-shadow:
-    0 0 0 2px var(--gold),
-    0 0 18px 4px rgba(217, 164, 65, 0.45);
-  animation: win-glow 1.2s ease-in-out infinite;
-  border-radius: var(--radius-card);
-}
-
-/* card slides into the trick area */
-@keyframes card-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.9);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.animate-card-in {
-  animation: card-in 200ms ease-out;
-}
-
-/* score delta floats up */
-@keyframes float-up {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-24px);
-  }
-}
-.animate-float-up {
-  animation: float-up 1100ms ease-out forwards;
-}
-
-/* a subtle turn pulse */
-@keyframes turn-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(124, 92, 255, 0);
-  }
-  50% {
-    box-shadow: 0 0 0 3px rgba(124, 92, 255, 0.45);
-  }
-}
-.animate-turn {
-  animation: turn-pulse 1.8s ease-in-out infinite;
 }
 
 /* visually hidden but available to screen readers (aria-live regions) */
@@ -249,6 +343,7 @@ h2,
 :root[data-animations='off'] *::before,
 :root[data-animations='off'] *::after {
   animation-duration: 0.001ms !important;
+  animation-delay: 0s !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
 }
@@ -269,6 +364,7 @@ h2,
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }

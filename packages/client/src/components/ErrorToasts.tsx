@@ -15,12 +15,12 @@ export function ErrorToasts() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-2 z-[60] flex flex-col items-center gap-2 px-4">
+    <div className="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-[60] flex flex-col items-center gap-2 px-4">
       {toasts.map((tst) => (
         <div
           key={tst.id}
           role="alert"
-          className="pointer-events-auto max-w-sm rounded-ui border border-line bg-elevated px-4 py-2 text-sm text-ink shadow-card"
+          className="plaque pointer-events-auto max-w-sm px-5 py-3 text-center text-[17px] font-semibold leading-snug text-ink"
         >
           {tst.text}
         </div>

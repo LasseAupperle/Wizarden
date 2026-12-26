@@ -1,6 +1,6 @@
 {
   "name": "@wizarden/client",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,8 +12,12 @@
     "gen:icons": "node scripts/gen-icons.mjs"
   },
   "dependencies": {
+    "@fontsource/almendra-sc": "^6.0.0",
     "@fontsource/cinzel": "^5.1.0",
-    "@fontsource/outfit": "^5.1.0",
+    "@fontsource/cormorant-garamond": "^6.0.0",
+    "@fontsource/eb-garamond": "^6.0.0",
+    "@fontsource/grenze-gotisch": "^5.3.1",
+    "@fontsource/im-fell-english-sc": "^5.3.1",
     "@sentry/react": "^8.47.0",
     "@wizarden/shared": "workspace:*",
     "lucide-react": "^0.469.0",
@@ -23,6 +27,7 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@fontsource/outfit": "^5.1.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
     "@types/react": "^19.0.2",

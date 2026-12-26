@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ROUND_SUMMARY_MS, type Card, type ClientGameState } from '@wizarden/shared';
 import { ChartColumn } from 'lucide-react';
-import { TopBar } from '../components/TopBar.js';
+import { AppMenu } from '../components/AppMenu.js';
+import { ConnectionBanner } from '../components/ConnectionBanner.js';
+import { Scene, SIDE_PAGE } from '../components/Scene.js';
+import { BarTitle, LeaderboardButton, TopBar } from '../components/TopBar.js';
 import { IconButton } from '../components/ui/IconButton.js';
 import { Scoreboard } from '../components/Scoreboard.js';
 import { Hand } from '../components/game/Hand.js';
 import { BidPicker } from '../components/game/BidPicker.js';
-import { ActionPanel } from '../components/game/ActionPanel.js';
-import { TrickArea } from '../components/game/TrickArea.js';
-import { TrumpWidget } from '../components/game/TrumpWidget.js';
-import { RoundSummary } from '../components/game/RoundSummary.js';
+import { ActionPanel, WaitingNote, hasChoice } from '../components/game/ActionPanel.js';
+import { PhoneTable } from '../components/game/PhoneTable.js';
 import { ScoreTable } from '../components/game/ScoreTable.js';
 import { WideTable } from '../components/game/WideTable.js';
 import { PlayerChip, YourStatus } from '../components/game/PlayerChip.js';
-import { useCoarsePointer, useIsWide } from '../components/game/useMedia.js';
+import {
+  useCoarsePointer,
+  useHandCardWidth,
+  useIsWide,
+  useShortScreen,
+} from '../components/game/useMedia.js';
 import {
   bidsSoFar,
   isPlayable,
@@ -23,7 +29,11 @@ import {
 } from '../components/game/helpers.js';
 import { intents } from '../net/socket.js';
 import { playPlaceCard } from '../sound/placeCard.js';
+import { useLook } from '../lib/art.js';
 import { useT } from '../lib/i18n.js';
+
+/** From this many cards on, a phone shows smaller cards in (up to) two rows. */
+const MANY_CARDS = 7;
 
 /** What tapping a hand card does right now. */
 type HandMode = 'play' | 'pass' | 'give' | 'none';
@@ -37,6 +47,9 @@ export function Game({ game }: { game: ClientGameState }) {
   const t = useT();
   const wide = useIsWide();
   const coarse = useCoarsePointer();
+  const handW = useHandCardWidth();
+  const short = useShortScreen();
+  const { stone } = useLook();
   const [scoreOpen, setScoreOpen] = useState(false);
   const [announceCard, setAnnounceCard] = useState<Card | null>(null);
   const [witchTake, setWitchTake] = useState<string | null>(null);
@@ -185,41 +198,45 @@ export function Game({ game }: { game: ClientGameState }) {
     return '';
   }, [game, held, decision, yourTurnToBid, yourTurnToPlay, showSummary, t]);
 
-  const hint =
-    coarse && selectedId
-      ? t('tapAgainToPlay')
-      : wide && handMode !== 'none'
-        ? t('keyboardHint')
-        : null;
-
-  const actions = (
-    <>
-      {yourTurnToBid && (
+  const choosing = yourTurnToBid || hasChoice(game, announceCard);
+  const panel = yourTurnToBid
+    ? (compact: boolean) => (
         <BidPicker
+          compact={compact}
           cards={game.roundNumber}
           bidsSoFar={bidsSoFar(game)}
           value={bidValue}
           onChange={setBidValue}
           onBid={(n) => intents.bid(n)}
-          showKeyHint={wide}
         />
-      )}
-      <ActionPanel
-        game={game}
-        announceCard={announceCard}
-        onCancelAnnounce={() => setAnnounceCard(null)}
-        witchTake={witchTake}
-        setWitchTake={setWitchTake}
-      />
-    </>
-  );
-  const handView = (
+      )
+    : choosing
+      ? (compact: boolean) => (
+          <ActionPanel
+            compact={compact}
+            game={game}
+            announceCard={announceCard}
+            onCancelAnnounce={() => setAnnounceCard(null)}
+            witchTake={witchTake}
+            setWitchTake={setWitchTake}
+          />
+        )
+      : game.awaitingDecisionSeats.length > 0 && !held && !showSummary
+        ? () => <WaitingNote game={game} />
+        : null;
+  const pick =
+    decision?.kind === 'witchSwap'
+      ? { ids: decision.trickCardIds, taken: witchTake, onTake: setWitchTake }
+      : null;
+  const table = { game, showSummary, countdown, panel, pick };
+
+  const handView = !showSummary && (
     <Hand
       cards={hand}
-      size={wide ? 'lg' : 'md'}
+      cardW={wide ? handW : hand.length > MANY_CARDS ? Math.min(66, handW - 12) : handW}
       enabled={enabled}
       interactive={handMode !== 'none'}
-      selectedId={selectedId}
+      selectedId={announceCard?.id ?? selectedId}
       onActivate={activate}
       maxRows={2}
     />
@@ -232,80 +249,93 @@ export function Game({ game }: { game: ClientGameState }) {
   const roundLabel = t('roundOf', { n: game.roundNumber, total: game.totalRounds });
 
   if (wide) {
+    const keys = yourTurnToBid ? t('bidKeysHint') : handMode !== 'none' ? t('keyboardHint') : null;
     return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <TopBar center={<span className="text-base">{roundLabel}</span>} />
-        {status}
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_20rem]">
-          <div className="flex min-h-0 flex-col">
-            <div className="min-h-0 flex-1 p-3">
-              <WideTable game={game} showSummary={showSummary} countdown={countdown} />
+      <>
+        <Scene rightPage={SIDE_PAGE} monolith />
+        <div className="screen !flex-row">
+          {status}
+          <main className="relative flex min-w-0 flex-1 flex-col">
+            <header className="absolute left-0 top-0 z-10 flex items-center gap-3.5 max-[1240px]:flex-col max-[1240px]:items-start max-[1240px]:gap-1.5">
+              <div className="flex gap-3.5">
+                <AppMenu />
+                <LeaderboardButton />
+              </div>
+              <BarTitle>{roundLabel}</BarTitle>
+            </header>
+            <WideTable {...table} />
+            <div className="shrink-0 pt-2">
+              <ConnectionBanner />
+              <div className="pb-5 pt-2">
+                <YourStatus
+                  game={game}
+                  hint={coarse && selectedId ? t('tapAgainToPlay') : null}
+                  keys={coarse ? null : keys}
+                />
+              </div>
+              <div className="mx-auto max-w-[62rem] px-2">{handView}</div>
             </div>
-            <div className="space-y-2 border-t border-line p-3">
-              <YourStatus game={game} hint={hint} />
-              <div className="mx-auto max-w-2xl space-y-2">{actions}</div>
-              <div className="mx-auto max-w-5xl pt-3">{handView}</div>
-            </div>
-          </div>
-          <aside className="min-h-0 overflow-y-auto border-l border-line p-4">
-            <h2 className="mb-3 font-display text-lg text-ink">{t('scoreboard')}</h2>
+          </main>
+          <aside
+            className="flex min-h-0 shrink-0 flex-col pl-7 stone:pl-3.5 stone:pr-5 stone:pt-[clamp(12px,3svh,34px)]"
+            style={{
+              // book: the page minus its gutter; Rune stone: the slab itself, with a gap before it
+              width: stone ? SIDE_PAGE : `calc(${SIDE_PAGE} - 1.4rem)`,
+              marginLeft: stone ? '0.9rem' : undefined,
+            }}
+          >
+            <h2 className="display modal-title m-0 mb-2.5 text-center [--fs:34px]">
+              {t('scoreboard')}
+            </h2>
             <ScoreTable game={game} compact />
           </aside>
         </div>
-      </div>
+      </>
     );
   }
 
   const opponents = playOrderFromYou(game).slice(1);
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <TopBar
-        center={<span className="text-sm">{roundLabel}</span>}
-        right={
-          <IconButton label={t('scoreboard')} onClick={() => setScoreOpen(true)}>
-            <ChartColumn size={20} aria-hidden />
-          </IconButton>
-        }
-      />
-      {status}
+    <>
+      <Scene />
+      <div className="screen">
+        <TopBar
+          center={<BarTitle>{roundLabel}</BarTitle>}
+          right={
+            <IconButton label={t('scoreboard')} onClick={() => setScoreOpen(true)}>
+              <ChartColumn size={20} aria-hidden />
+            </IconButton>
+          }
+        />
+        {status}
 
-      {/* opponents, in play order after you (left → right) */}
-      <div className="flex flex-wrap justify-center gap-1.5 px-2 pt-2">
-        {opponents.map((p) => (
-          <div
-            key={p.seat}
-            className={opponents.length > 3 ? 'w-[calc(33.333%-0.25rem)]' : 'min-w-0 flex-1'}
-          >
-            <PlayerChip game={game} player={p} />
-          </div>
-        ))}
-      </div>
-
-      {/* the table */}
-      <div className="flex min-h-0 flex-1 items-center gap-1 overflow-y-auto bg-[radial-gradient(60%_45%_at_50%_45%,var(--table-from),transparent_75%)] px-2 py-2">
-        {showSummary ? (
-          <div className="flex w-full justify-center">
-            <RoundSummary game={game} countdown={countdown} />
-          </div>
-        ) : (
-          <>
-            <TrumpWidget game={game} className="w-14 shrink-0 self-start" />
-            <div className="flex min-w-0 flex-1 justify-center">
-              <TrickArea game={game} />
+        {/* opponents, in play order after you (left → right) */}
+        <div className="mt-2 flex shrink-0 flex-wrap justify-center gap-1.5">
+          {opponents.map((p) => (
+            <div
+              key={p.seat}
+              className={opponents.length > 3 ? 'w-[calc(33.333%-0.25rem)]' : 'min-w-0 flex-1'}
+            >
+              <PlayerChip game={game} player={p} dense={opponents.length > 3 && short} />
             </div>
-            <div className="w-14 shrink-0" aria-hidden />
-          </>
-        )}
-      </div>
+          ))}
+        </div>
+        <div className="mt-2 shrink-0 empty:hidden">
+          <ConnectionBanner />
+        </div>
 
-      {/* you: status, choices, hand — always visible */}
-      <div className="space-y-2 border-t border-line px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2">
-        <YourStatus game={game} hint={hint} />
-        {actions}
-        <div className="pt-3">{handView}</div>
-      </div>
+        <main className="mt-2.5 flex min-h-0 flex-1 flex-col">
+          <PhoneTable {...table} />
+        </main>
 
-      <Scoreboard game={game} open={scoreOpen} onClose={() => setScoreOpen(false)} />
-    </div>
+        {/* you: status + hand — always visible */}
+        <div className="shrink-0 pt-2.5">
+          <YourStatus game={game} hint={coarse && selectedId ? t('tapAgainToPlay') : null} />
+          <div className={handView ? 'pt-2.5' : undefined}>{handView}</div>
+        </div>
+
+        <Scoreboard game={game} open={scoreOpen} onClose={() => setScoreOpen(false)} />
+      </div>
+    </>
   );
 }

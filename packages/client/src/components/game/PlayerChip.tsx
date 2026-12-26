@@ -1,92 +1,128 @@
 import type { ClientGameState, PlayerPublic } from '@wizarden/shared';
-import { Flag, Hourglass } from 'lucide-react';
+import { Crown, Flag, Hourglass } from 'lucide-react';
 import { useT } from '../../lib/i18n.js';
 import { cn } from '../../lib/cn.js';
+import { Badge } from '../ui/Badge.js';
 
-/** One player's public status: name, bid · won, total points, plus turn,
- *  deciding, first-to-bid, disconnected and left markers. */
+/** One player's name plate: name, bid · won, total points, plus turn, deciding,
+ *  first-to-bid, trick-winner, disconnected and left markers. */
 export function PlayerChip({
   game,
   player: p,
   large,
+  dense,
 }: {
   game: ClientGameState;
   player: PlayerPublic;
   large?: boolean;
+  /** two lines: the points move up next to the name */
+  dense?: boolean;
 }) {
   const t = useT();
   const turn = game.currentTurnSeat === p.seat && !game.lastTrick;
   const deciding = game.awaitingDecisionSeats.includes(p.seat);
   const starts = game.startMarkerSeat === p.seat && game.phase === 'bidding';
-  const held = game.lastTrick?.winnerSeat === p.seat;
+  const won = game.lastTrick?.winnerSeat === p.seat;
+  const offline = p.inPlay && !p.connected;
+  const icon = large ? 17 : 14;
+  // On the shortest boxes the signs sit on the corner, so the name keeps its room.
+  const badge = dense && !large;
+  const icons = (won || starts || deciding || offline) && (
+    <>
+      {won && <Crown size={icon} className="shrink-0" aria-hidden />}
+      {starts && <Flag size={icon} className="shrink-0" aria-label={t('starts')} />}
+      {(deciding || offline) && (
+        <Hourglass size={icon} className="shrink-0" aria-label={deciding ? t('deciding') : ''} />
+      )}
+    </>
+  );
   return (
     <div
       className={cn(
-        'min-w-0 rounded-ui border text-center',
-        large ? 'px-3 py-2 text-sm' : 'px-2 py-1 text-[11px]',
-        held
-          ? 'border-gold bg-gold/15'
-          : turn
-            ? 'animate-turn border-accent bg-accent/15'
-            : 'border-line bg-elevated',
-        !p.inPlay && 'opacity-50',
+        'relative min-w-0 border bg-panel px-1 text-center leading-tight',
+        large ? 'rounded-ui py-2 text-[17px]' : 'rounded-md py-1 text-[15px]',
+        won
+          ? 'border-gold-line shadow-[0_0_0_1px_var(--gold-line),0_0_14px_var(--win-glow)]'
+          : offline
+            ? 'border-dashed border-line'
+            : turn
+              ? 'animate-turn border-accent'
+              : 'border-line',
+        !p.inPlay && 'opacity-60',
       )}
     >
-      <div className="flex items-center justify-center gap-1 font-semibold text-ink">
-        <span
-          className={cn(
-            'h-1.5 w-1.5 shrink-0 rounded-full',
-            p.connected ? 'bg-positive' : 'bg-muted',
-          )}
-          aria-label={p.connected ? undefined : 'offline'}
-        />
-        <span className="truncate">{p.name}</span>
-        {starts && <Flag size={11} className="shrink-0 text-gold" aria-label={t('starts')} />}
-        {deciding && (
-          <Hourglass size={11} className="shrink-0 text-accent" aria-label={t('deciding')} />
+      {badge && icons && (
+        <span className="absolute -right-1.5 -top-2.5 z-10 flex gap-0.5 rounded-full border border-line bg-panel p-[3px] text-accent-text">
+          {icons}
+        </span>
+      )}
+      <div
+        className={cn(
+          'flex items-center justify-center gap-1.5 font-head',
+          large ? 'text-[21px]' : 'text-lg',
+          won ? 'text-gold' : 'text-accent-text',
         )}
+      >
+        <span className="truncate">{p.name}</span>
+        {dense && p.inPlay && (
+          <span className="shrink-0 font-ui text-[15px] font-bold text-gold">{p.totalScore}</span>
+        )}
+        {!badge && icons}
       </div>
-      {p.inPlay ? (
-        <>
-          <div className="whitespace-nowrap text-muted">
-            {t('bidShort')} <b className="text-ink">{p.bid ?? '–'}</b> · {t('wonShort')}{' '}
-            <b className="text-ink">{p.tricksWon}</b>
-          </div>
-          <div className="whitespace-nowrap font-semibold text-gold">
-            {p.totalScore} {t('points')}
-          </div>
-        </>
+      {!p.inPlay ? (
+        <div>({t('left')})</div>
       ) : (
-        <div className="text-muted">({t('left')})</div>
+        <>
+          {offline ? (
+            <div className="font-bold">{t('offline')}</div>
+          ) : (
+            <div className="whitespace-nowrap">
+              {t('chipBid')} <b>{p.bid ?? '–'}</b> · {t('chipWon')} <b>{p.tricksWon}</b>
+            </div>
+          )}
+          {!dense && (
+            <div className="whitespace-nowrap font-bold text-gold">
+              {p.totalScore} {t('points')}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
 }
 
 /** Your own status line above the hand. */
-export function YourStatus({ game, hint }: { game: ClientGameState; hint?: string | null }) {
+export function YourStatus({
+  game,
+  hint,
+  keys,
+}: {
+  game: ClientGameState;
+  /** replaces "Your turn" ("Tap again to play") */
+  hint?: string | null;
+  /** keyboard help (PC) */
+  keys?: string | null;
+}) {
   const t = useT();
   const you = game.players.find((p) => p.seat === game.yourSeat);
   const yourTurn =
     !game.lastTrick &&
     game.currentTurnSeat === game.yourSeat &&
     (game.phase === 'trick' || game.phase === 'bidding');
+  const label = hint ?? (yourTurn ? t('yourTurn') : null);
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm">
-      <span className="font-semibold text-ink">{you?.name}</span>
-      <span className="text-muted">
-        {t('bidShort')} <b className="text-ink">{you?.bid ?? '–'}</b> · {t('wonShort')}{' '}
-        <b className="text-ink">{you?.tricksWon ?? 0}</b> ·{' '}
-        <b className="text-gold">
-          {you?.totalScore ?? 0} {t('points')}
-        </b>
-      </span>
-      {yourTurn && (
-        <span className="rounded-full bg-grad-accent px-2.5 py-0.5 text-xs font-bold text-white shadow-card">
-          {t('yourTurn')}
+    <div className="flex justify-center">
+      <div className="on-scene flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap text-[17px] leading-tight stone:py-1 stone:pl-3 stone:pr-1.5 wide:gap-2 wide:text-[19px] stone:wide:px-3">
+        <b className="truncate">{you?.name}</b>
+        <span>
+          {t('chipBid')} <b>{you?.bid ?? '–'}</b> · {t('chipWon')} <b>{you?.tricksWon ?? 0}</b> ·
         </span>
-      )}
-      {hint && <span className="text-xs text-accent">{hint}</span>}
+        <span className="font-bold text-gold">
+          {you?.totalScore ?? 0} {t('points')}
+        </span>
+        {label && <Badge>{label}</Badge>}
+        {keys && <span className="ml-1.5 text-[17px] font-semibold text-muted">{keys}</span>}
+      </div>
     </div>
   );
 }

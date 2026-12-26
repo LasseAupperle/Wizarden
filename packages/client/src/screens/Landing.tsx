@@ -1,139 +1,160 @@
-import { useState, type CSSProperties } from 'react';
-import { TopBar } from '../components/TopBar.js';
-import { Button } from '../components/ui/Button.js';
-import { Banner } from '../components/ui/Banner.js';
-import { Modal } from '../components/ui/Modal.js';
+import { useState, type FormEvent } from 'react';
+import { AppMenu } from '../components/AppMenu.js';
+import { CardFan } from '../components/CardFan.js';
+import { ConnectionBanner } from '../components/ConnectionBanner.js';
 import { HowToPlay } from '../components/HowToPlay.js';
-import { useGameStore } from '../store/gameStore.js';
+import { Scene } from '../components/Scene.js';
+import { LeaderboardButton, TopBar } from '../components/TopBar.js';
+import { Button } from '../components/ui/Button.js';
+import { Modal } from '../components/ui/Modal.js';
+import { useIsWide } from '../components/game/useMedia.js';
+import { useLook } from '../lib/art.js';
 import { useT } from '../lib/i18n.js';
 import { storage } from '../lib/storage.js';
 import { intents } from '../net/socket.js';
-import { SUIT_META } from '../lib/specials.js';
-import type { Suit } from '@wizarden/shared';
-
-const inputCls =
-  'w-full rounded-ui border border-line bg-elevated px-4 py-3 text-ink placeholder:text-muted outline-none focus:border-accent';
-
-/** Subtle drifting suit cards behind the Landing content (decorative only). */
-function FloatingCards() {
-  const deco: { suit: Suit; cls: string; rot: string; dur: string }[] = [
-    { suit: 'red', cls: 'left-[8%] top-[18%]', rot: '-12deg', dur: '7s' },
-    { suit: 'blue', cls: 'right-[10%] top-[24%]', rot: '10deg', dur: '8.5s' },
-    { suit: 'green', cls: 'left-[6%] bottom-[6%]', rot: '8deg', dur: '9s' },
-    { suit: 'yellow', cls: 'right-[6%] bottom-[9%]', rot: '-9deg', dur: '7.8s' },
-  ];
-  return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-      {deco.map((d) => (
-        <div
-          key={d.suit}
-          className={`animate-drift absolute h-20 w-14 rounded-card opacity-[0.16] blur-[1px] ${d.cls}`}
-          style={
-            {
-              background: `var(--suit-${d.suit})`,
-              '--rot': d.rot,
-              '--dur': d.dur,
-              transform: `rotate(${d.rot})`,
-            } as CSSProperties
-          }
-        >
-          <span className="absolute inset-0 flex items-center justify-center text-3xl text-white/80">
-            {SUIT_META[d.suit].glyph}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
+import { useGameStore } from '../store/gameStore.js';
 
 function initialCode(): string {
   if (typeof window === 'undefined') return '';
   return (new URLSearchParams(window.location.search).get('room') ?? '').toUpperCase();
 }
 
-export function Landing() {
+function Title({ size, sub }: { size: string; sub: string }) {
+  const t = useT();
+  return (
+    <div className="shrink-0 text-center">
+      <h1 className={`display big-title m-0 ${size}`}>Wizarden</h1>
+      <p className={`head mt-1 !text-[color:var(--tagline)] stone:mt-2 ${sub}`}>{t('tagline')}</p>
+    </div>
+  );
+}
+
+function StartForm() {
   const t = useT();
   const banner = useGameStore((s) => s.banner);
   const [name, setName] = useState(storage.getName());
   const [code, setCode] = useState(initialCode);
   const [howto, setHowto] = useState(false);
 
-  const cleanName = () => name.trim().slice(0, 20) || 'Player';
+  const cleanName = () => name.trim().slice(0, 20) || t('defaultName');
   const create = () => {
     storage.setName(name.trim());
     intents.createRoom(cleanName());
   };
-  const join = () => {
+  const join = (e: FormEvent) => {
+    e.preventDefault();
     if (!code.trim()) return;
     storage.setName(name.trim());
     intents.joinRoom(cleanName(), code.trim().toUpperCase());
   };
 
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-hidden">
-      <FloatingCards />
-      <TopBar center="" />
-      {banner && <Banner tone="danger">{banner}</Banner>}
+    <div className="flex shrink-0 flex-col gap-3 wide:gap-5">
+      {banner && (
+        <p role="alert" className="panel px-3 py-2 text-center text-lg font-semibold leading-snug">
+          {banner}
+        </p>
+      )}
+      <label className="block">
+        <span className="mb-1 block text-[17px] font-semibold leading-tight wide:text-xl">
+          {t('yourName')}
+        </span>
+        <input
+          className="input wide:h-[54px] wide:text-[21px]"
+          value={name}
+          maxLength={20}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={t('defaultName')}
+          aria-label={t('yourName')}
+          autoComplete="nickname"
+        />
+      </label>
 
-      <main className="relative mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-5 p-6">
-        <div className="text-center">
-          <h1 className="wordmark font-display text-6xl font-black tracking-tight">Wizarden</h1>
-          <p className="mt-2 text-muted">{t('tagline')}</p>
-        </div>
+      <Button fullWidth onClick={create}>
+        {t('createRoom')}
+      </Button>
 
-        <label className="block">
-          <span className="mb-1 block text-sm text-muted">{t('yourName')}</span>
-          <input
-            className={inputCls}
-            value={name}
-            maxLength={20}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Player"
-            aria-label={t('yourName')}
-          />
-        </label>
+      <div className="flex items-center gap-2.5 text-base font-semibold wide:text-lg">
+        <span className="h-px flex-1 bg-current opacity-45" />
+        {t('orJoinCode')}
+        <span className="h-px flex-1 bg-current opacity-45" />
+      </div>
 
-        <Button size="lg" fullWidth onClick={create}>
-          {t('createRoom')}
+      <form className="flex gap-2" onSubmit={join}>
+        <input
+          className="input flex-1 text-center uppercase tracking-[0.25em] wide:h-[54px] wide:text-[21px]"
+          value={code}
+          maxLength={6}
+          onChange={(e) => setCode(e.target.value.toUpperCase())}
+          placeholder="ABCD"
+          aria-label={t('roomCode')}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+        />
+        <Button type="submit" variant="secondary" className="shrink-0 px-5" disabled={!code.trim()}>
+          {t('joinRoom')}
         </Button>
+      </form>
 
-        <div className="flex items-center gap-3 text-xs text-muted">
-          <span className="h-px flex-1 bg-line" />
-          {t('roomCode')}
-          <span className="h-px flex-1 bg-line" />
-        </div>
-
-        <div className="flex gap-2">
-          <input
-            className={`${inputCls} text-center uppercase tracking-widest`}
-            value={code}
-            maxLength={6}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="ABCD"
-            aria-label={t('roomCode')}
-          />
-          <Button
-            size="lg"
-            variant="secondary"
-            className="shrink-0 whitespace-nowrap"
-            onClick={join}
-            disabled={!code.trim()}
-          >
-            {t('joinRoom')}
-          </Button>
-        </div>
-
-        <button
-          className="text-sm text-muted underline-offset-2 hover:underline"
-          onClick={() => setHowto(true)}
-        >
-          {t('howToPlay')}
-        </button>
-      </main>
+      <Button variant="link" className="-my-1.5 self-center" onClick={() => setHowto(true)}>
+        {t('howToPlay')}
+      </Button>
 
       <Modal open={howto} onClose={() => setHowto(false)} title={t('howToPlay')}>
         <HowToPlay />
       </Modal>
     </div>
+  );
+}
+
+export function Landing() {
+  const wide = useIsWide();
+  const { stone } = useLook();
+
+  if (wide) {
+    return (
+      <>
+        <Scene rightPage={stone ? '40%' : '50%'} monolith shifted />
+        <div className="screen">
+          <TopBar className="justify-between" />
+          <main className="flex min-h-0 flex-1">
+            <div className="flex min-h-0 flex-1 flex-col gap-3 pb-2 pr-6">
+              <Title size="[--fs:clamp(72px,13svh,118px)]" sub="text-[26px]" />
+              <CardFan />
+            </div>
+            <div
+              className="scroll-y flex min-h-0 flex-col items-center px-6"
+              style={{ width: stone ? '40%' : '50%' }}
+            >
+              <div className="my-auto w-full max-w-[29rem] space-y-4 stone:max-w-[25rem]">
+                <ConnectionBanner />
+                <StartForm />
+              </div>
+            </div>
+          </main>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Scene />
+      <div className="screen">
+        <header className="relative z-10 flex shrink-0 justify-between">
+          <AppMenu />
+          <LeaderboardButton />
+        </header>
+        <main className="scroll-y -mx-2 -mt-3 flex min-h-0 flex-1 flex-col gap-2 px-2 pb-1.5 stone:mt-0">
+          <Title size="[--fs:clamp(50px,8svh,68px)]" sub="text-[17px]" />
+          <ConnectionBanner />
+          <div className="flex min-h-[110px] flex-1 flex-col">
+            <CardFan />
+          </div>
+          <StartForm />
+        </main>
+      </div>
+    </>
   );
 }

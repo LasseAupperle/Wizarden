@@ -16,10 +16,10 @@ export function TrickCaption({ game }: { game: ClientGameState }) {
         : t('winsTrick', { name: nameOf(game, lt.winnerSeat) });
   return (
     <p
-      className="animate-pop flex items-center justify-center gap-1.5 rounded-full border border-gold/50 bg-gold/15 px-3 py-1 text-sm font-semibold text-gold"
+      className="caption animate-pop mx-auto my-0 flex w-fit max-w-full items-center justify-center gap-2 px-4 py-1.5 text-center text-lg leading-tight min-[380px]:text-xl"
       role="status"
     >
-      {lt.winnerSeat != null && <Crown size={15} aria-hidden />}
+      {lt.winnerSeat != null && <Crown size={20} className="shrink-0" aria-hidden />}
       {text}
     </p>
   );

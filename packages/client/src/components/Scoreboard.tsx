@@ -15,7 +15,7 @@ export function Scoreboard({
 }) {
   const t = useT();
   return (
-    <Modal open={open} onClose={onClose} title={t('scoreboard')}>
+    <Modal open={open} onClose={onClose} title={t('scoreboard')} roomy>
       <ScoreTable game={game} />
     </Modal>
   );

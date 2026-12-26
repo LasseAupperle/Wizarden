@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Card } from '@wizarden/shared';
-import { CARD_PX, CardView, type CardSize } from '../CardView.js';
-import { useElementWidth } from './useMedia.js';
+import { CardView, cardHeight } from '../CardView.js';
+import { useElementSize } from './useMedia.js';
 
 const GAP = 6;
 /** Smallest visible slice of an overlapped card (corner index stays readable). */
@@ -9,7 +9,8 @@ const MIN_STEP = 30;
 
 interface Props {
   cards: Card[]; // already sorted
-  size: CardSize;
+  /** card width in px */
+  cardW: number;
   /** Can this card be activated now? (false = dimmed, not clickable) */
   enabled: (card: Card) => boolean;
   /** Whether the hand is interactive at all (your turn / a hand-pick decision). */
@@ -43,7 +44,7 @@ export function layoutHand(
 /** Your hand: always fits in 1–2 rows by fanning (overlapping) cards. */
 export function Hand({
   cards,
-  size,
+  cardW: w,
   enabled,
   interactive,
   selectedId,
@@ -52,21 +53,27 @@ export function Hand({
 }: Props) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   // 0 before the first measurement (and in jsdom): assume a phone-width row.
-  const width = useElementWidth(el) || 360;
-  const { w, h } = CARD_PX[size];
+  const width = useElementSize(el).w || 360;
+  const h = cardHeight(w);
   const { rows, perRow, step } = layoutHand(cards.length, width, w, maxRows);
   const rowList = Array.from({ length: rows }, (_, r) =>
     cards.slice(r * perRow, (r + 1) * perRow),
   ).filter((r) => r.length > 0);
 
   return (
-    <div ref={setEl} className="w-full" data-testid="hand">
+    <div
+      ref={setEl}
+      className="w-full"
+      data-testid="hand"
+      // keeps the table still when the last card is played
+      style={{ minHeight: h }}
+    >
       {rowList.map((row, r) => (
         <div
           key={r}
           className="flex justify-center"
           // the second row tucks under the first, leaving the corner index visible
-          style={r > 0 ? { marginTop: -Math.round(h * 0.42) } : undefined}
+          style={r > 0 ? { marginTop: -Math.round(h * 0.39) } : undefined}
         >
           {row.map((card, i) => {
             const can = interactive && enabled(card);
@@ -84,7 +91,7 @@ export function Hand({
                       turn: unplayable cards dim, the rest are buttons. */}
                 <CardView
                   card={card}
-                  size={size}
+                  size={w}
                   selected={selected}
                   disabled={interactive && !can}
                   onClick={interactive ? () => onActivate(card) : undefined}

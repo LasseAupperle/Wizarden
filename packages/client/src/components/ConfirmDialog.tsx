@@ -24,9 +24,9 @@ export function ConfirmDialog({
 }: Props) {
   const t = useT();
   return (
-    <Modal open={open} onClose={onCancel} title={title}>
-      {body && <p className="text-muted">{body}</p>}
-      <div className="mt-5 flex gap-3">
+    <Modal open={open} onClose={onCancel} title={title} question>
+      {body && <p className="text-center text-lg leading-snug">{body}</p>}
+      <div className="mt-[18px] flex gap-2.5">
         <Button variant="secondary" fullWidth onClick={onCancel}>
           {t('cancel')}
         </Button>

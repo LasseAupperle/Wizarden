@@ -31,6 +31,9 @@ This file stays lean — stack, commands, conventions only.
   carry `.js` extensions. Shared imported by package name `@wizarden/shared`.
 - **Debug gating:** bots / 2-seat start are gated behind `ENABLE_DEBUG` (server)
   and `VITE_ENABLE_DEBUG` (client); inert in production.
+- **Looks:** every screen exists in Bookplate + Rune stone, dark + light, phone + PC
+  (≥1024px). Use the theme variables and `stone:` / `wide:`, never fixed colours. See
+  [`docs/design/README.md`](./docs/design/README.md).
 - **Versioning:** bump version on every delivered build; name any zip after it.
 
 ## Env

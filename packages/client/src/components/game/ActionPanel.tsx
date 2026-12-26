@@ -1,42 +1,84 @@
+import type { ReactNode } from 'react';
 import { SUITS, type Card, type ClientGameState, type Suit } from '@wizarden/shared';
 import { Hourglass } from 'lucide-react';
 import { Button } from '../ui/Button.js';
 import { CardView } from '../CardView.js';
-import { SUIT_META } from '../../lib/specials.js';
+import { SuitSign } from '../SuitSign.js';
 import { cardName, suitName } from '../../lib/cardNames.js';
 import { useT } from '../../lib/i18n.js';
+import { cn } from '../../lib/cn.js';
 import { intents } from '../../net/socket.js';
 import { playPlaceCard } from '../../sound/placeCard.js';
 import { nameOf } from './helpers.js';
 
-function SuitRow({ onPick, extra }: { onPick: (s: Suit) => void; extra?: React.ReactNode }) {
+/** The four colours, each with its sign, name and colour. */
+function SuitRow({ onPick }: { onPick: (s: Suit) => void }) {
   const t = useT();
   return (
-    <div className="flex flex-wrap justify-center gap-1.5">
+    <div className="grid grid-cols-2 gap-2 wide:flex">
       {SUITS.map((s) => (
-        <Button key={s} variant="secondary" onClick={() => onPick(s)}>
-          <span style={{ color: `var(--suit-${s})` }} aria-hidden>
-            {SUIT_META[s].glyph}
+        <button
+          key={s}
+          type="button"
+          onClick={() => onPick(s)}
+          className="lift flex h-[50px] items-center justify-center gap-2.5 rounded-ui !border-2 px-3 text-[19px] font-bold transition active:scale-95 wide:px-5"
+          style={{ borderColor: `var(--suit-${s})` }}
+        >
+          <span style={{ color: `var(--suit-${s})` }}>
+            <SuitSign suit={s} size={24} />
           </span>
           {suitName(t, s)}
-        </Button>
+        </button>
       ))}
-      {extra}
     </div>
   );
 }
 
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+function Panel({
+  title,
+  text,
+  compact,
+  children,
+}: {
+  title: string;
+  text: string;
+  /** short on room: only the instruction and the buttons */
+  compact?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <section
-      className="animate-pop rounded-ui border border-accent/50 bg-elevated p-2.5 shadow-card"
+      className={cn(
+        'choice-panel animate-pop wide:flex wide:max-w-full wide:items-center wide:gap-6 wide:px-5',
+        // a narrow PC window: the text goes above the buttons
+        'max-[1240px]:wide:flex-col max-[1240px]:wide:gap-2 max-[1240px]:wide:py-2',
+        compact ? 'px-3 py-2' : 'p-3',
+      )}
       aria-label={title}
     >
-      <h3 className="mb-1.5 text-center text-xs font-semibold uppercase tracking-wide text-accent">
-        {title}
-      </h3>
+      <div className="text-center min-[1241px]:max-w-[20rem] min-[1241px]:text-left">
+        {!compact && <h2 className="head text-[22px]">{title}</h2>}
+        <p className={cn('mb-0 mt-px text-lg leading-tight', !!children && 'max-wide:mb-2.5')}>
+          {text}
+        </p>
+      </div>
       {children}
     </section>
+  );
+}
+
+function Step({ on, children }: { on: boolean; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        'whitespace-nowrap rounded-md px-3 py-1 leading-tight',
+        on
+          ? 'border border-accent bg-accent font-bold text-accent-ink'
+          : 'border border-dashed border-line font-semibold',
+      )}
+    >
+      {children}
+    </span>
   );
 }
 
@@ -47,13 +89,18 @@ interface Props {
   onCancelAnnounce: () => void;
   witchTake: string | null;
   setWitchTake: (id: string | null) => void;
+  compact?: boolean;
 }
+
+/** Is there something for you to choose (besides a bid)? */
+export const hasChoice = (game: ClientGameState, announceCard: Card | null): boolean =>
+  announceCard?.kind === 'special' || !!game.pendingDecision;
 
 /**
  * Everything that asks you to choose, shown INLINE above your hand (never an
- * overlay), so your cards stay visible while you decide. Hand-pick decisions
- * (Juggler pass, Witch give) use the hand itself; this panel explains them.
- * Returns null when there is nothing to show.
+ * overlay), so your cards stay visible while you decide. Decisions that pick a
+ * card use the cards themselves — the hand (Juggler, Witch give) or the table
+ * (Witch take); this panel explains them.
  */
 export function ActionPanel({
   game,
@@ -61,11 +108,11 @@ export function ActionPanel({
   onCancelAnnounce,
   witchTake,
   setWitchTake,
+  compact,
 }: Props) {
   const t = useT();
   const decision = game.pendingDecision;
   const you = game.players.find((p) => p.seat === game.yourSeat);
-  const p = (text: string) => <p className="mb-2 text-center text-sm text-muted">{text}</p>;
 
   if (announceCard && announceCard.kind === 'special') {
     const play = (d: Parameters<typeof intents.play>[1]) => {
@@ -74,124 +121,124 @@ export function ActionPanel({
       onCancelAnnounce();
     };
     const cancel = (
-      <Button variant="ghost" onClick={onCancelAnnounce}>
-        {t('cancel')}
-      </Button>
+      <div className="-mb-2 mt-0.5 flex justify-center wide:m-0">
+        <Button variant="link" onClick={onCancelAnnounce}>
+          {t('cancel')}
+        </Button>
+      </div>
     );
+    if (announceCard.special === 'shapeshifter') {
+      return (
+        <Panel compact={compact} title={cardName(t, announceCard)} text={t('playAs')}>
+          <div className="flex gap-2">
+            {(['wizard', 'jester'] as const).map((as) => (
+              <button
+                key={as}
+                type="button"
+                onClick={() => play({ type: 'shapeshifter', as })}
+                className="lift flex min-w-0 flex-1 items-center justify-center gap-2.5 rounded-ui p-[7px] text-xl font-bold transition active:scale-95 wide:pr-5"
+              >
+                <CardView card={{ kind: as, id: `as-${as}` }} size="sm" decorative />
+                {t(as === 'wizard' ? 'card_wizard' : 'card_jester')}
+              </button>
+            ))}
+          </div>
+          {cancel}
+        </Panel>
+      );
+    }
     return (
-      <Panel title={cardName(t, announceCard)}>
-        {announceCard.special === 'shapeshifter' ? (
-          <>
-            {p(t('playAs'))}
-            <div className="flex flex-wrap justify-center gap-1.5">
-              <Button onClick={() => play({ type: 'shapeshifter', as: 'wizard' })}>
-                {t('card_wizard')}
-              </Button>
-              <Button onClick={() => play({ type: 'shapeshifter', as: 'jester' })}>
-                {t('card_jester')}
-              </Button>
-              {cancel}
-            </div>
-          </>
-        ) : (
-          <>
-            {p(t('announceSuit'))}
-            <SuitRow onPick={(suit) => play({ type: 'announceSuit', suit })} extra={cancel} />
-          </>
-        )}
+      <Panel compact={compact} title={cardName(t, announceCard)} text={t('announceSuit')}>
+        <SuitRow onPick={(suit) => play({ type: 'announceSuit', suit })} />
+        {cancel}
       </Panel>
     );
   }
 
-  if (decision) {
-    if (decision.kind === 'chooseTrump') {
-      return (
-        <Panel title={t('yourDecision')}>
-          {p(t('chooseTrump'))}
-          <SuitRow onPick={(suit) => intents.resolve({ suit })} />
-        </Panel>
-      );
-    }
-    if (decision.kind === 'werewolfSwap') {
-      return (
-        <Panel title={t('yourDecision')}>
-          {p(t('werewolfSwap'))}
-          <SuitRow
-            onPick={(suit) => intents.resolve({ suit })}
-            extra={
-              <Button variant="ghost" onClick={() => intents.resolve({ suit: null })}>
-                {t('noTrump')}
-              </Button>
-            }
-          />
-        </Panel>
-      );
-    }
-    if (decision.kind === 'cloudAdjust') {
-      const bid = you?.bid ?? 0;
-      return (
-        <Panel title={t('yourDecision')}>
-          {p(t('cloudAdjust'))}
-          <div className="flex justify-center gap-2">
-            <Button
-              variant="secondary"
-              disabled={bid === 0}
-              onClick={() => intents.resolve({ delta: -1 })}
-            >
-              −1 → {Math.max(0, bid - 1)}
-            </Button>
-            <Button onClick={() => intents.resolve({ delta: 1 })}>+1 → {bid + 1}</Button>
-          </div>
-        </Panel>
-      );
-    }
-    if (decision.kind === 'jugglerPass') {
-      return <Panel title={t('yourDecision')}>{p(t('jugglerPass'))}</Panel>;
-    }
-    // witchSwap: first take a card from the trick, then give one from your hand.
-    const takeCards = game.currentTrick.filter((pl) => decision.trickCardIds.includes(pl.card.id));
-    const taken = takeCards.find((pl) => pl.card.id === witchTake)?.card;
+  if (!decision) return null;
+  if (decision.kind === 'chooseTrump') {
     return (
-      <Panel title={t('yourDecision')}>
-        {!taken ? (
-          <>
-            {p(t('witchTake'))}
-            <div className="flex flex-wrap justify-center gap-1.5">
-              {takeCards.map((pl) => (
-                <CardView
-                  key={pl.card.id}
-                  card={pl.card}
-                  size="sm"
-                  onClick={() => setWitchTake(pl.card.id)}
-                />
-              ))}
-            </div>
-          </>
-        ) : (
-          <div className="flex items-center justify-center gap-3">
-            <CardView card={taken} size="sm" />
-            <p className="text-sm text-muted">{t('witchGive')}</p>
-            <Button variant="ghost" onClick={() => setWitchTake(null)}>
-              {t('cancel')}
-            </Button>
-          </div>
-        )}
+      <Panel compact={compact} title={t('yourDecision')} text={t('chooseTrump')}>
+        <SuitRow onPick={(suit) => intents.resolve({ suit })} />
       </Panel>
     );
   }
+  if (decision.kind === 'werewolfSwap') {
+    return (
+      <Panel compact={compact} title={t('yourDecision')} text={t('werewolfSwap')}>
+        <SuitRow onPick={(suit) => intents.resolve({ suit })} />
+        <Button
+          variant="secondary"
+          className="mt-2 w-full wide:mt-0 wide:w-auto wide:whitespace-nowrap"
+          onClick={() => intents.resolve({ suit: null })}
+        >
+          {t('noTrump')}
+        </Button>
+      </Panel>
+    );
+  }
+  if (decision.kind === 'cloudAdjust') {
+    const bid = you?.bid ?? 0;
+    return (
+      <Panel compact={compact} title={t('yourDecision')} text={t('cloudAdjust')}>
+        <div className="flex justify-center gap-2">
+          <Button
+            variant="secondary"
+            className="flex-1 whitespace-nowrap"
+            disabled={bid === 0}
+            onClick={() => intents.resolve({ delta: -1 })}
+          >
+            −1 → {Math.max(0, bid - 1)}
+          </Button>
+          <Button
+            variant="secondary"
+            className="flex-1 whitespace-nowrap"
+            onClick={() => intents.resolve({ delta: 1 })}
+          >
+            +1 → {bid + 1}
+          </Button>
+        </div>
+      </Panel>
+    );
+  }
+  if (decision.kind === 'jugglerPass') {
+    return <Panel compact={compact} title={t('yourDecision')} text={t('jugglerPass')} />;
+  }
+  // witchSwap: tap a card on the table, then one from your hand
+  return (
+    <Panel
+      compact={compact}
+      title={t('yourDecision')}
+      text={t(witchTake ? 'witchGive' : 'witchTake')}
+    >
+      {!compact && (
+        <div className="flex flex-wrap justify-center gap-2 text-[17px]">
+          <Step on={!witchTake}>{t('stepTake')}</Step>
+          <Step on={!!witchTake}>{t('stepGive')}</Step>
+        </div>
+      )}
+      {witchTake && !compact && (
+        <div className="-mb-2 flex justify-center wide:m-0">
+          <Button variant="link" onClick={() => setWitchTake(null)}>
+            {t('chooseOther')}
+          </Button>
+        </div>
+      )}
+    </Panel>
+  );
+}
 
-  // Someone else is deciding (or you already did your part of a collective one).
+/** Someone else is deciding (or you already did your part of a collective one). */
+export function WaitingNote({ game }: { game: ClientGameState }) {
+  const t = useT();
   const waiting = game.awaitingDecisionSeats.filter((s) => s !== game.yourSeat);
-  if (waiting.length > 0) {
-    const text =
-      waiting.length === 1
+  if (game.pendingDecision || waiting.length === 0) return null;
+  return (
+    <p className="panel mx-auto mb-0 mt-0 flex w-fit items-center justify-center gap-2 px-3 py-1.5 text-[17px] font-semibold leading-tight">
+      <Hourglass size={16} className="shrink-0" aria-hidden />
+      {waiting.length === 1
         ? t('waitingFor', { name: nameOf(game, waiting[0]) })
-        : t('waitingOthers');
-    return (
-      <p className="flex items-center justify-center gap-1.5 py-1 text-sm text-muted">
-        <Hourglass size={14} aria-hidden /> {text}
-      </p>
-    );
-  }
-  return null;
+        : t('waitingOthers')}
+    </p>
+  );
 }

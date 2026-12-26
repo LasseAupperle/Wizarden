@@ -1,31 +1,115 @@
-import type { Card, Suit } from '@wizarden/shared';
-import { SPECIAL_META, SUIT_META } from '../lib/specials.js';
-import { SpecialIcon, WizardIcon, JesterIcon } from './CardArt.js';
+import type { CSSProperties } from 'react';
+import type { Card, ThemeLook } from '@wizarden/shared';
+import { SPECIAL_META } from '../lib/specials.js';
+import { frameUrl, portraitUrl, useLook } from '../lib/art.js';
 import { cardName } from '../lib/cardNames.js';
 import { useT } from '../lib/i18n.js';
 import { cn } from '../lib/cn.js';
-
-const SUIT_BG: Record<Suit, string> = {
-  red: 'bg-suit-red',
-  blue: 'bg-suit-blue',
-  green: 'bg-suit-green',
-  yellow: 'bg-suit-yellow',
-};
+import { RUNE, SuitSign } from './SuitSign.js';
 
 export type CardSize = 'sm' | 'md' | 'lg';
 
-/** Card dimensions in px — the fanned hand uses these to compute overlap. */
-export const CARD_PX: Record<CardSize, { w: number; h: number }> = {
-  sm: { w: 44, h: 62 },
-  md: { w: 69, h: 96 },
-  lg: { w: 84, h: 118 },
-};
+/** Named card widths in px. Any width works: the card scales as a whole. */
+export const CARD_W: Record<CardSize, number> = { sm: 46, md: 66, lg: 96 };
 
-const DIMS: Record<CardSize, string> = {
-  sm: 'w-11 h-[3.85rem] text-lg',
-  md: 'w-[4.3rem] h-24 text-3xl',
-  lg: 'w-[5.25rem] h-[7.375rem] text-4xl',
-};
+/** Card height for a width (every card is 96 × 134 units). */
+export const cardHeight = (w: number): number => (w * 134) / 96;
+
+/** Below this width a special card's name would be unreadable, so it's left off
+ *  (the portrait and the accessible label still identify it). */
+const NAME_MIN_W = 56;
+
+/** Printed value of the two "in-between" cards. */
+const FRACTION: Record<string, [string, string]> = { juggler: ['7', '1/2'], cloud: ['9', '3/4'] };
+
+function CardFace({
+  card,
+  w,
+  label,
+  disabled,
+  look: forcedLook,
+}: {
+  card: Card;
+  w: number;
+  label: string;
+  disabled?: boolean;
+  look?: ThemeLook;
+}) {
+  const own = useLook();
+  const look = forcedLook ?? own.look;
+  const { theme } = own;
+  const stone = look === 'runestone';
+  const kind = card.kind === 'special' ? card.special : card.kind;
+  const frac = FRACTION[kind];
+  const style = {
+    '--w': w,
+    // long names (German) shrink to fit the card
+    '--name-fit': Math.min(1, 11.5 / label.length),
+  } as CSSProperties;
+
+  if (card.kind === 'number') {
+    const index = (
+      <>
+        <span>{card.value}</span>
+        <SuitSign suit={card.suit} stone={stone} />
+      </>
+    );
+    return (
+      <div
+        className="wz-card"
+        data-look={look}
+        data-theme={theme}
+        data-suit={card.suit}
+        style={style}
+      >
+        {!stone && <img src={frameUrl(card.suit)} alt="" draggable={false} />}
+        {disabled && <span className="wz-card-dim" />}
+        <span aria-hidden>
+          <span className="wz-num wz-idx">{index}</span>
+          <span className="wz-num wz-idx wz-idx-br">{index}</span>
+          <span className="wz-num wz-big">{card.value}</span>
+          {stone ? (
+            <svg
+              viewBox="0 0 20 28"
+              className="wz-rune"
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d={RUNE[card.suit]} stroke="var(--rune-back)" strokeWidth="6.5" />
+              <path d={RUNE[card.suit]} stroke="currentColor" strokeWidth="3.8" />
+            </svg>
+          ) : (
+            <>
+              <span className="wz-sign wz-sign-tr">
+                <SuitSign suit={card.suit} stone={false} />
+              </span>
+              <span className="wz-sign wz-sign-bl">
+                <SuitSign suit={card.suit} stone={false} />
+              </span>
+            </>
+          )}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="wz-card" data-look={look} data-theme={theme} style={style}>
+      <img src={portraitUrl(kind, look, theme)} alt="" draggable={false} />
+      {disabled && <span className="wz-card-dim" />}
+      <span aria-hidden>
+        {frac && (
+          <span className="wz-num wz-frac">
+            {frac[0]}
+            <span>{frac[1]}</span>
+          </span>
+        )}
+        {w >= NAME_MIN_W && <span className="wz-name">{label}</span>}
+      </span>
+    </div>
+  );
+}
 
 interface Props {
   card: Card;
@@ -36,135 +120,64 @@ interface Props {
   selected?: boolean;
   /** The winning card of a finished trick. */
   winner?: boolean;
-  size?: CardSize;
+  /** A losing card of a finished trick (steps back so the winner stands out). */
+  loser?: boolean;
+  /** Can be picked up from the table (Witch). */
+  pickable?: boolean;
+  /** Named size, or a width in px. */
+  size?: CardSize | number;
+  /** Show the card in another look than the player's own (settings preview). */
+  look?: ThemeLook;
+  /** Purely decorative card: hidden from screen readers. */
+  decorative?: boolean;
   className?: string;
 }
 
-/** A single playing card. Suits carry a glyph + letter so colour isn't the only
- *  cue (§14 / §19). The top-left corner index (value + glyph, or a small emblem)
- *  stays readable when cards overlap in a fanned hand. */
+/** A single playing card. Suits carry a sign as well as a colour (§14 / §19), and
+ *  the top-left corner index stays readable when cards overlap in a fanned hand. */
 export function CardView({
   card,
   onClick,
   disabled,
   selected,
   winner,
+  loser,
+  pickable,
   size = 'md',
+  look,
+  decorative,
   className,
 }: Props) {
   const t = useT();
-  const sm = size === 'sm';
+  const w = typeof size === 'number' ? size : CARD_W[size];
+  const own = useLook();
+  const stone = (look ?? own.look) === 'runestone';
   const label = cardName(t, card);
-  const base = cn(
-    'relative overflow-hidden rounded-card border shadow-card flex items-center justify-center font-ui font-extrabold select-none shrink-0 transition',
-    DIMS[size],
-    disabled && 'saturate-[.55]',
-  );
-  const emblemSize = sm ? 18 : size === 'lg' ? 32 : 26;
-  const cornerIcon = sm ? 9 : 12;
-  // Dims the face but sits BELOW the value/corner layers, so numbers stay crisp.
-  const dim = disabled ? (
-    <span className="absolute inset-0 bg-[var(--card-dim)]" aria-hidden />
-  ) : null;
-
-  let content;
-  if (card.kind === 'number') {
-    const m = SUIT_META[card.suit];
-    const ink = card.suit === 'yellow' ? 'text-black/85' : 'text-white';
-    content = (
-      <div className={cn(base, SUIT_BG[card.suit], 'border-black/25', ink)}>
-        <div className="absolute inset-0 bg-gradient-to-br from-white/25 to-black/20" aria-hidden />
-        <span
-          className={cn(
-            'pointer-events-none absolute opacity-20',
-            sm ? 'text-3xl' : size === 'lg' ? 'text-6xl' : 'text-5xl',
-          )}
-          aria-hidden
-        >
-          {m.glyph}
-        </span>
-        {dim}
-        <span
-          className={cn(
-            'absolute left-1 top-0.5 flex flex-col items-center font-bold leading-none',
-            sm ? 'text-[10px]' : 'text-[13px]',
-          )}
-          aria-hidden
-        >
-          <span>{card.value}</span>
-          <span className={sm ? 'text-[7px]' : 'text-[9px]'}>
-            {m.glyph}
-            {m.letter}
-          </span>
-        </span>
-        <span className="relative drop-shadow-sm">{card.value}</span>
-        <span
-          className="absolute bottom-0.5 right-1 rotate-180 text-[10px] font-bold leading-none"
-          aria-hidden
-        >
-          {m.letter}
-          {m.glyph}
-        </span>
-      </div>
-    );
-  } else {
-    const isWizard = card.kind === 'wizard';
-    const isJester = card.kind === 'jester';
-    const icon = isWizard ? (
-      <WizardIcon size={emblemSize} />
-    ) : isJester ? (
-      <JesterIcon size={emblemSize} />
-    ) : (
-      <SpecialIcon special={card.special} size={emblemSize} />
-    );
-    const corner = isWizard ? (
-      <WizardIcon size={cornerIcon} />
-    ) : isJester ? (
-      <JesterIcon size={cornerIcon} />
-    ) : (
-      <SpecialIcon special={card.special} size={cornerIcon} />
-    );
-    content = (
-      <div
-        className={cn(
-          base,
-          'flex-col gap-0.5 bg-gradient-to-br from-[var(--card-face-from)] to-[var(--card-face-to)]',
-          isJester ? 'border-line' : 'border-gold/60 ring-1 ring-gold/25',
-        )}
-      >
-        {dim}
-        <span className="absolute left-1 top-1" aria-hidden>
-          {corner}
-        </span>
-        <span className="relative">{icon}</span>
-        {!sm && (
-          <span
-            className={cn(
-              'relative px-0.5 text-center font-bold uppercase leading-tight tracking-wide',
-              size === 'lg' ? 'text-[9px]' : 'text-[7.5px]',
-              isWizard ? 'text-gold' : 'text-ink/85',
-            )}
-          >
-            {label}
-          </span>
-        )}
-      </div>
-    );
-  }
-
+  const face = <CardFace card={card} w={w} label={label} disabled={disabled} look={look} />;
   const tip = card.kind === 'special' ? `${label}: ${SPECIAL_META[card.special].rule}` : undefined;
+  // the highlight ring follows the card's own corner radius
+  const wrapStyle = { borderRadius: ((stone ? 9 : 5) * w) / 96 };
   const wrap = cn(
-    'relative block rounded-card transition-transform duration-150',
+    'card-wrap relative block shrink-0 transition-transform duration-150',
     selected && '-translate-y-3',
-    selected && !winner && 'ring-2 ring-accent ring-offset-2 ring-offset-bg',
+    selected && !winner && 'card-ring',
+    pickable && 'card-ring',
     winner && 'animate-win',
+    loser && 'card-loser',
     className,
   );
 
+  if (decorative) {
+    return (
+      <div className={wrap} style={wrapStyle} aria-hidden>
+        {face}
+      </div>
+    );
+  }
   if (!onClick) {
     return (
-      <div className={wrap} aria-label={label} title={tip} role="img">
-        {content}
+      <div className={wrap} style={wrapStyle} aria-label={label} title={tip} role="img">
+        {face}
       </div>
     );
   }
@@ -176,13 +189,14 @@ export function CardView({
       title={tip}
       disabled={disabled}
       onClick={onClick}
+      style={wrapStyle}
       className={cn(
         wrap,
         !disabled && 'cursor-pointer hover:-translate-y-1.5 active:scale-95',
         disabled && 'cursor-default',
       )}
     >
-      {content}
+      {face}
     </button>
   );
 }

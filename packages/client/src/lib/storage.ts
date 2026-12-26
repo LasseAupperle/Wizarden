@@ -2,7 +2,7 @@
 // storage. All access is try/caught so storage failures degrade gracefully
 // (the app still works, just without persistence).
 
-import type { Locale, ThemeMode } from '@wizarden/shared';
+import type { Locale, ThemeLook, ThemeMode } from '@wizarden/shared';
 
 export interface SessionInfo {
   token: string;
@@ -13,6 +13,7 @@ export interface Settings {
   sound: boolean;
   animations: boolean;
   theme: ThemeMode;
+  look: ThemeLook;
   language: Locale;
 }
 
@@ -68,7 +69,13 @@ export const storage = {
   },
 
   getSettings: (): Settings => {
-    const def: Settings = { sound: true, animations: true, theme: 'dark', language: 'en' };
+    const def: Settings = {
+      sound: true,
+      animations: true,
+      theme: 'dark',
+      look: 'bookplate',
+      language: 'en',
+    };
     return { ...def, ...(read<Partial<Settings>>(KEYS.settings) ?? {}) };
   },
   setSettings: (s: Settings): void => write(KEYS.settings, s),

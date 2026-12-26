@@ -19,11 +19,11 @@ describe('toggleSpecial', () => {
     expect(off).not.toContain('fairy');
   });
 
-  it('has metadata + an emblem for all 9 specials', () => {
+  it('has a name and a rule for all 9 specials', () => {
     expect(ALL_SPECIALS).toHaveLength(9);
     for (const s of ALL_SPECIALS) {
       expect(SPECIAL_META[s].name.length).toBeGreaterThan(0);
-      expect(SPECIAL_META[s].emblem.length).toBeGreaterThan(0);
+      expect(SPECIAL_META[s].rule.length).toBeGreaterThan(0);
     }
   });
 });

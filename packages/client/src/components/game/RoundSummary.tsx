@@ -1,59 +1,67 @@
 import type { ClientGameState } from '@wizarden/shared';
+import { Check } from 'lucide-react';
 import { useT } from '../../lib/i18n.js';
 import { cn } from '../../lib/cn.js';
-import { nameOf } from './helpers.js';
+import { placeOf } from '../Standings.js';
+import { nameOf, signed } from './helpers.js';
 
-/** Round-end summary: bid → won → points → new total, ranked by total. */
+/** Round-end summary: bid → won → points → new total, ranked by total. A check
+ *  marks an exact bid. */
 export function RoundSummary({ game, countdown }: { game: ClientGameState; countdown: number }) {
   const t = useT();
   const rows = [...(game.lastRoundResult ?? [])].sort((a, b) => b.total - a.total);
   const last = game.roundNumber >= game.totalRounds;
+  const cell = 'py-0 pl-2 text-right';
   return (
-    <div className="animate-pop w-[min(22rem,calc(100vw-2rem))] rounded-ui border border-line bg-elevated p-4 shadow-card">
-      <h3 className="mb-2 text-center font-display text-lg text-ink">
+    <section className="plaque animate-pop px-[18px] pb-3 pt-[18px] wide:px-6">
+      <h2 className="display modal-title m-0 pb-1.5 text-center [--fs:32px]">
         {t('roundN', { n: game.roundNumber })}
-      </h3>
-      <table className="w-full text-sm tabular-nums [&_td]:px-1 [&_th]:px-1">
+      </h2>
+      <table className="w-full border-collapse text-lg leading-tight">
         <thead>
-          <tr className="text-[11px] uppercase tracking-wide text-muted">
-            <th className="w-5 py-1 text-left font-semibold">#</th>
-            <th className="py-1 text-left font-semibold" />
-            <th className="py-1 text-right font-semibold">{t('colBid')}</th>
-            <th className="py-1 text-right font-semibold">{t('colWon')}</th>
-            <th className="py-1 text-right font-semibold">{t('colPoints')}</th>
-            <th className="py-1 text-right font-semibold">{t('colTotal')}</th>
+          <tr className="text-[15px] text-muted [&>th]:font-semibold">
+            <th className="w-5 pb-1.5" />
+            <th className="pb-1.5" />
+            <th className={cell}>{t('colBid')}</th>
+            <th className={cell}>{t('colWon')}</th>
+            <th className={cell}>{t('colPoints')}</th>
+            <th className={cell}>{t('colTotal')}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={r.seat} className="border-t border-line">
-              <td className="py-1 text-muted">{i + 1}</td>
+            <tr key={r.seat} className="h-[clamp(32px,5.2svh,44px)] border-t border-hair">
+              <td className="pr-1.5">{placeOf(rows, i, (x) => x.total)}</td>
               <td
                 className={cn(
-                  'max-w-[6rem] truncate py-1',
-                  r.seat === game.yourSeat ? 'font-semibold text-ink' : 'text-muted',
+                  'max-w-[6.5rem] truncate font-bold',
+                  r.seat === game.yourSeat && 'text-gold',
                 )}
               >
                 {nameOf(game, r.seat)}
               </td>
-              <td className="py-1 text-right text-ink">{r.bid}</td>
-              <td className="py-1 text-right text-ink">{r.tricksWon}</td>
+              <td className={cell}>{r.bid}</td>
+              <td className={cell}>{r.tricksWon}</td>
               <td
                 className={cn(
-                  'py-1 text-right font-bold',
+                  cell,
+                  'whitespace-nowrap font-bold',
                   r.delta >= 0 ? 'text-positive' : 'text-negative',
                 )}
               >
-                {r.delta >= 0 ? `+${r.delta}` : r.delta}
+                {r.bid === r.tricksWon && (
+                  <Check size={15} strokeWidth={2.5} className="mr-0.5 inline" aria-hidden />
+                )}
+                <span>{signed(r.delta)}</span>
               </td>
-              <td className="py-1 text-right font-semibold text-ink">{r.total}</td>
+              <td className={cn(cell, 'display [--fs:23px]')}>{r.total}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="mt-3 text-center text-xs text-muted">
+      <p className="mb-0 mt-2.5 text-center text-base font-semibold text-muted">
         {last ? t('finalScores') : t('nextRoundIn', { n: countdown })}
       </p>
-    </div>
+    </section>
   );
 }

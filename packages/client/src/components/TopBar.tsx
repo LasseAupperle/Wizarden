@@ -4,27 +4,47 @@ import { AppMenu } from './AppMenu.js';
 import { IconButton } from './ui/IconButton.js';
 import { LeaderboardPopup } from './LeaderboardPopup.js';
 import { useT } from '../lib/i18n.js';
+import { cn } from '../lib/cn.js';
+
+/** Leaderboard button + its popup. */
+export function LeaderboardButton() {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <IconButton label={t('leaderboard')} onClick={() => setOpen(true)}>
+        <Trophy size={20} aria-hidden />
+      </IconButton>
+      <LeaderboardPopup open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+/** Title in the top bar ("Round 5 of 15"). */
+export function BarTitle({ children }: { children: ReactNode }) {
+  return (
+    <span className="display on-scene block truncate px-1 [--fs:25px] stone:px-4 stone:py-2 wide:[--fs:30px]">
+      {children}
+    </span>
+  );
+}
 
 interface Props {
   center?: ReactNode;
+  /** Right-hand button; the leaderboard by default. */
   right?: ReactNode;
+  className?: string;
 }
 
-/** Sticky top bar present on every screen: menu, a centre slot, leaderboard. */
-export function TopBar({ center, right }: Props) {
-  const t = useT();
-  const [board, setBoard] = useState(false);
+/** Top row of every phone screen (and the PC menus): menu, middle, right. */
+export function TopBar({ center, right = <LeaderboardButton />, className }: Props) {
   return (
-    <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line bg-bg/80 px-3 py-2 backdrop-blur">
+    <header
+      className={cn('relative z-10 flex shrink-0 items-center justify-between gap-1.5', className)}
+    >
       <AppMenu />
-      <div className="min-w-0 flex-1 truncate text-center font-display text-ink">{center}</div>
-      <div className="flex items-center gap-2">
-        {right}
-        <IconButton label={t('leaderboard')} onClick={() => setBoard(true)}>
-          <Trophy size={20} className="text-gold" aria-hidden />
-        </IconButton>
-      </div>
-      <LeaderboardPopup open={board} onClose={() => setBoard(false)} />
+      <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5">{center}</div>
+      {right}
     </header>
   );
 }

@@ -142,6 +142,40 @@ describe('Game screen', () => {
     expect(screen.getByLabelText('Red 5')).toBeInTheDocument();
   });
 
+  it('Witch: takes a card by tapping it on the table, then gives one from the hand', () => {
+    vi.mocked(intents.resolve).mockClear();
+    render(
+      <Game
+        game={makeState({
+          phase: 'trick',
+          currentTurnSeat: null,
+          pendingDecision: { kind: 'witchSwap', seat: 0, trickCardIds: ['n-blue-4'] },
+          awaitingDecisionSeats: [0],
+          currentTrick: [
+            {
+              seat: 1,
+              card: { kind: 'number', id: 'n-blue-4', suit: 'blue', value: 4 },
+              decision: { type: 'none' },
+            },
+            {
+              seat: 0,
+              card: { kind: 'special', id: 's-witch', special: 'witch' },
+              decision: { type: 'none' },
+            },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByText('Tap a card on the table to take it.')).toBeInTheDocument();
+    // the Witch itself can't be taken, your hand can't be given yet
+    expect(screen.queryByRole('button', { name: 'Witch' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Red 5' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Blue 4' }));
+    expect(intents.resolve).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Red 5' }));
+    expect(intents.resolve).toHaveBeenCalledWith({ takeId: 'n-blue-4', giveId: 'n-red-5' });
+  });
+
   it('labels opponent stats and speaks Dutch when set', () => {
     useGameStore.setState((s) => ({ settings: { ...s.settings, language: 'nl' } }));
     render(
@@ -151,7 +185,7 @@ describe('Game screen', () => {
         })}
       />,
     );
-    expect(screen.getByText('Ronde 1/20')).toBeInTheDocument();
+    expect(screen.getByText('Ronde 1 van 20')).toBeInTheDocument();
     expect(screen.getAllByText(/bod/).length).toBeGreaterThan(0);
     expect(screen.getByText('70 ptn')).toBeInTheDocument();
   });

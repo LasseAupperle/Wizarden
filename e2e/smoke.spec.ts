@@ -28,9 +28,9 @@ test('two players create + join a room and start a game (with a bot)', async ({ 
   await hp.getByRole('button', { name: /add bot/i }).click();
   await hp.getByRole('button', { name: /start game/i }).click();
 
-  // Both clients reach the live game (round indicator R1/…).
-  await expect(hp.getByText(/Round 1\//)).toBeVisible({ timeout: 15_000 });
-  await expect(gp.getByText(/Round 1\//)).toBeVisible({ timeout: 15_000 });
+  // Both clients reach the live game (round indicator "Round 1 of …").
+  await expect(hp.getByText(/Round 1 of/)).toBeVisible({ timeout: 15_000 });
+  await expect(gp.getByText(/Round 1 of/)).toBeVisible({ timeout: 15_000 });
 
   await host.close();
   await guest.close();

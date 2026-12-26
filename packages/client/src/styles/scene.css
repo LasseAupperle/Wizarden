@@ -1,0 +1,137 @@
+/* The drawing behind every screen. Built from loose parts (not one picture), so
+   it fits any phone or window: an open spellbook, or a stone circle at night/day. */
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip;
+  pointer-events: none;
+  user-select: none;
+}
+.scene img {
+  display: block;
+  max-width: none;
+}
+
+/* ---- Bookplate ---- */
+.book {
+  position: absolute;
+  inset: 0;
+  background: var(--leather);
+  box-shadow: inset 0 0 0 3px var(--leather-edge);
+}
+/* stitching along the leather cover */
+.book::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--book-edge) * 0.42);
+  border: 1.5px dashed var(--brass);
+  border-radius: 12px;
+  opacity: 0.55;
+}
+.book-pages {
+  position: absolute;
+  inset: calc(var(--book-edge) * 0.86) var(--book-edge) calc(var(--book-edge) * 1.25);
+  display: flex;
+  border-radius: 14px;
+  /* the edges of the pages underneath */
+  box-shadow:
+    0 0 0 1px var(--page-edge-2),
+    1px 2px 0 1px var(--page-edge),
+    1px 3px 0 1px var(--page-edge-2),
+    2px 5px 0 1px var(--page-edge),
+    2px 6px 0 1px var(--page-edge-2);
+}
+.book-page {
+  position: relative;
+  flex: 1;
+  border-radius: 13px;
+  background:
+    radial-gradient(ellipse 80% 45% at 50% 0%, var(--page-glow), transparent),
+    radial-gradient(
+      ellipse 85% 75% at 50% 38%,
+      var(--page-from),
+      var(--page) 55%,
+      var(--page-to) 115%
+    );
+}
+.book-page::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1px solid var(--brass);
+  border-radius: 9px;
+  opacity: 0.6;
+}
+.book-page.is-left {
+  border-radius: 13px 0 0 13px;
+}
+.book-page.is-right {
+  flex: none;
+  width: var(--right-page, 50%);
+  border-radius: 0 13px 13px 0;
+}
+/* both pages fall away towards the spine */
+.book-page.is-left::before,
+.book-page.is-right::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 52px;
+}
+.book-page.is-left::before {
+  right: 0;
+  background: linear-gradient(90deg, transparent, var(--spine));
+}
+.book-page.is-right::before {
+  left: 0;
+  background: linear-gradient(270deg, transparent, var(--spine));
+  border-left: 1px solid var(--leather-edge);
+}
+.book-corner {
+  position: absolute;
+  width: var(--corner);
+  height: var(--corner);
+}
+.book-clasp {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  height: 42px;
+  width: 33px;
+  transform: translateY(-50%);
+}
+
+/* ---- Rune stone ---- */
+.hills {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0;
+}
+.hills.is-shifted {
+  width: 122%;
+}
+/* the standing stone that carries the start form / scoreboard on PC */
+.monolith {
+  position: absolute;
+  bottom: -20px;
+  border-radius: 90px 90px 0 0 / 46px 60px 0 0;
+  background: linear-gradient(165deg, var(--stone-from), var(--stone-to));
+  box-shadow:
+    inset 4px 4px 0 var(--stone-hi),
+    inset -8px 0 0 var(--stone-line),
+    0 0 0 1px var(--stone-line),
+    0 12px 34px rgba(0, 0, 0, 0.4);
+}
+
+/* ---- the table: a circle on the page, or the stone slab ---- */
+.table-circle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: none;
+  pointer-events: none;
+}

@@ -1,15 +1,15 @@
 // Complete in-app rulebook (§23.1). Original paraphrase of the 30-Year Edition
 // rules — no AMIGO artwork or verbatim text. Rendered inside a scrollable Modal.
 
-import { ALL_SPECIALS, SPECIAL_META } from '../lib/specials.js';
+import { SpecialList } from './SpecialList.js';
 
 function H({ children }: { children: React.ReactNode }) {
-  return <h3 className="mt-5 mb-1.5 font-display text-base text-ink first:mt-0">{children}</h3>;
+  return <h3 className="head mb-1.5 mt-5 text-xl first:mt-0">{children}</h3>;
 }
 
 export function FullRules() {
   return (
-    <div className="space-y-2 text-sm leading-relaxed text-muted">
+    <div className="space-y-2 text-[17px] leading-snug">
       <H>Overview</H>
       <p>
         Wizard is a trick-prediction game for 3–6 players. Every round you predict exactly how many
@@ -60,21 +60,8 @@ export function FullRules() {
       </p>
 
       <H>The special cards</H>
-      <ul className="space-y-2">
-        {ALL_SPECIALS.map((type) => {
-          const m = SPECIAL_META[type];
-          return (
-            <li key={type} className="rounded-ui border border-line bg-elevated p-2.5">
-              <span className="mr-1.5" aria-hidden>
-                {m.emblem}
-              </span>
-              <span className="font-semibold text-ink">{m.name}</span>
-              <span className="ml-1">— {m.rule}</span>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="pt-1 text-xs">
+      <SpecialList />
+      <p className="pt-1 text-base">
         Dragon and Fairy are always added together. The Shapeshifter is the gentlest one to start
         with. When several specials land in one trick they resolve in a fixed order: Bomb, then
         Juggler, then Cloud, then Witch.

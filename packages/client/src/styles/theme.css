@@ -1,86 +1,206 @@
-/* Design tokens (spec §14). Every screen/card/menu pulls from these — never
-   hardcode colours/radii/fonts per component. Dark theme is the default. */
+/* Design tokens (spec §14). Two looks — Bookplate (an old spellbook, default) and
+   Rune stone (a stone circle) — each in dark (default) and light. Every screen,
+   card and menu pulls from these; never hardcode colours/fonts per component. */
 :root {
   /* surfaces */
-  --bg: #14121c;
-  --surface: #1f1b2b;
-  --elevated: #2a2540;
-  --border: rgba(244, 242, 250, 0.08);
+  --bg: #1a0f08;
+  --panel: rgba(24, 14, 7, 0.93);
+  --plaque: radial-gradient(ellipse at 50% 20%, #38270f, #20140a 75%);
+  --plaque-border: #e9b55a;
+  --plaque-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), inset 0 0 0 4px #2a1a0c, inset 0 0 0 5px #e9b55a;
+  --lift: linear-gradient(180deg, #4a3019, #33200f);
+  --well: rgba(0, 0, 0, 0.25);
+  --line: rgba(217, 173, 85, 0.6);
+  --hair: rgba(217, 173, 85, 0.28);
+  --scrim: rgba(4, 4, 6, 0.62);
 
   /* accents */
-  --accent: #7c5cff; /* wizard violet */
-  --accent-strong: #6b48ff;
-  --accent-2: #ff5fa2; /* playful magenta, used in gradients */
-  --gold: #d9a441; /* premium accent, used sparingly */
+  --accent: #c0452e;
+  --on-accent: #fff6e0;
+  --accent-text: #e58a72;
+  --accent-rim: 1.5px solid #e9b55a;
+  --accent-inner: inset 0 0 0 3px #c0452e, inset 0 0 0 4px rgba(255, 230, 170, 0.45);
+  --gold: #edc36b;
+  --gold-line: #e9b55a;
+  --win-ring: #ffd479;
+  --win-glow: rgba(255, 200, 100, 0.6);
+  --danger: #8f2c1a;
+  --danger-line: #ff9d85;
+  --title: #edc36b;
+  --tagline: #f0dfb4;
+  --lose-filter: saturate(0.65) brightness(0.78);
 
-  /* playful gradients (party-game feel) */
-  --grad-accent: linear-gradient(135deg, #8b6bff 0%, #ff5fa2 100%);
-  --grad-gold: linear-gradient(135deg, #f4cf76 0%, #d9a441 100%);
-  --grad-wordmark: linear-gradient(105deg, #b9a6ff 0%, #ff8fc4 45%, #f4cf76 100%);
-
-  /* suits (distinguishable on dark; never colour-only — pair with a glyph/letter) */
-  --suit-red: #e5484d;
-  --suit-blue: #3b82f6;
-  --suit-green: #2fb87a;
-  --suit-yellow: #ffd23f;
-
-  /* card faces for Wizard / Jester / specials, and the dim layer on unplayable
-     cards (dims the face but never the number/corner index) */
-  --card-face-from: #2a2540;
-  --card-face-to: #1a1430;
-  --card-dim: rgba(10, 8, 18, 0.5);
-  --emblem-witch: #c4b2ff;
-
-  /* the game table (felt) */
-  --table-from: rgba(124, 92, 255, 0.16);
-  --table-to: rgba(124, 92, 255, 0.04);
-  --table-edge: rgba(124, 92, 255, 0.28);
+  /* suits (never colour-only — always paired with a sign) */
+  --suit-red: #ff8a6b;
+  --suit-blue: #8cc4f0;
+  --suit-green: #9ddb88;
+  --suit-yellow: #f5c45f;
 
   /* text + score */
-  --text: #f4f2fa;
-  --text-secondary: #a8a2bc;
-  --positive: #2fb87a;
-  --negative: #e5484d;
+  --text: #f3e6c4;
+  --text-secondary: #d5c194;
+  --positive: #8fd694;
+  --negative: #ff9d85;
+
+  /* the spellbook */
+  --leather: #3b2013;
+  --leather-edge: #25130a;
+  --page-from: #3a2a19;
+  --page: #241a10;
+  --page-to: #150d06;
+  --page-glow: rgba(233, 181, 90, 0.24);
+  --page-edge: #8b7446;
+  --page-edge-2: #5f4d2b;
+  --brass: #c99b45;
+  --spine: rgba(0, 0, 0, 0.6);
 
   /* shape + type */
-  --radius-card: 12px;
-  --radius-ui: 14px;
-  --font-display: 'Cinzel', Georgia, serif;
-  --font-ui: 'Outfit', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --radius-ui: 8px;
+  --radius-icon: 8px;
+  --radius-plaque: 10px;
+  --radius-pill: 4px;
+  --font-display: 'Grenze Gotisch', Georgia, serif;
+  --display-weight: 600;
+  --font-head: 'IM Fell English SC', Georgia, serif;
+  --font-ui: 'EB Garamond', Georgia, serif;
+  --body-weight: 400;
+  /* the display fonts differ a lot in size: 1em of "display" text per look */
+  --display-scale: 1;
 
-  /* shadows */
-  --shadow-card: 0 6px 18px -8px rgba(0, 0, 0, 0.6);
-  --shadow-sheet: 0 -10px 30px -12px rgba(0, 0, 0, 0.7);
+  /* phone layout: room for the book's frame around the content */
+  --pad-x: clamp(25px, 9.4vw, 37px);
+  --pad-top: clamp(20px, 4.9svh, 42px);
+  --pad-bottom: clamp(20px, 5.2svh, 44px);
+  --corner: clamp(38px, 7.3svh, 62px);
+  --book-edge: clamp(12px, 4.4vw, 18px);
 }
 
-/* Light theme (§23.2) — same token names, light values. Dark remains default. */
 :root[data-theme='light'] {
-  --bg: #f3f1fb;
-  --surface: #ffffff;
-  --elevated: #ffffff;
-  --border: rgba(20, 18, 28, 0.1);
-  --accent: #6b48ff;
-  --accent-strong: #5a37f0;
-  --accent-2: #e23d86;
-  --gold: #b07d12;
-  --grad-accent: linear-gradient(135deg, #6b48ff 0%, #e23d86 100%);
-  --grad-gold: linear-gradient(135deg, #e0b54a 0%, #b07d12 100%);
-  --grad-wordmark: linear-gradient(105deg, #6b48ff 0%, #e23d86 50%, #b07d12 100%);
-  --suit-red: #d12f34;
-  --suit-blue: #2563eb;
-  --suit-green: #1f9d63;
-  --suit-yellow: #c79400;
-  --card-face-from: #ffffff;
-  --card-face-to: #e9e4fa;
-  --card-dim: rgba(243, 241, 251, 0.55);
-  --emblem-witch: #5a37f0;
-  --table-from: rgba(107, 72, 255, 0.1);
-  --table-to: rgba(107, 72, 255, 0.03);
-  --table-edge: rgba(107, 72, 255, 0.25);
-  --text: #1a1726;
-  --text-secondary: #5b5570;
-  --positive: #1f9d63;
-  --negative: #d12f34;
-  --shadow-card: 0 6px 18px -10px rgba(20, 18, 28, 0.35);
-  --shadow-sheet: 0 -10px 30px -14px rgba(20, 18, 28, 0.3);
+  --bg: #5a2f18;
+  --panel: rgba(255, 249, 232, 0.95);
+  --plaque: radial-gradient(ellipse at 50% 20%, #fdf6e2, #efdfb6);
+  --plaque-border: #a8701a;
+  --plaque-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), inset 0 0 0 4px #f7ecca, inset 0 0 0 5px #a8701a;
+  --lift: linear-gradient(180deg, #fffaec, #efdcae);
+  --well: rgba(255, 255, 255, 0.45);
+  --line: rgba(110, 70, 20, 0.55);
+  --hair: rgba(110, 70, 20, 0.25);
+  --scrim: rgba(30, 22, 12, 0.5);
+  --accent: #8e2417;
+  --accent-text: #8e2417;
+  --accent-rim: 1.5px solid #5e140c;
+  --accent-inner: inset 0 0 0 3px #8e2417, inset 0 0 0 4px rgba(255, 230, 170, 0.45);
+  --gold: #7a4f08;
+  --gold-line: #a8701a;
+  --win-ring: #d18f1f;
+  --win-glow: rgba(214, 140, 20, 0.6);
+  --danger: #a5321d;
+  --danger-line: #7d1d10;
+  --title: #7a1f12;
+  --tagline: #4a3520;
+  --lose-filter: saturate(0.65) brightness(0.9);
+  --suit-red: #a5321d;
+  --suit-blue: #23598a;
+  --suit-green: #33692c;
+  --suit-yellow: #8a5f08;
+  --text: #2b2015;
+  --text-secondary: #5d4629;
+  --positive: #22692f;
+  --negative: #a5321d;
+  --leather: #7b4526;
+  --leather-edge: #5a2f18;
+  --page-from: #faf2dc;
+  --page: #f2e6c8;
+  --page-to: #dcc592;
+  --page-glow: transparent;
+  --page-edge: #fff6dd;
+  --page-edge-2: #cdb67f;
+  --brass: #a87a2a;
+  --spine: rgba(0, 0, 0, 0.3);
+}
+
+:root[data-look='runestone'] {
+  --bg: #0b1220;
+  --panel: rgba(15, 22, 25, 0.93);
+  --plaque: linear-gradient(165deg, #38454a, #1f282b);
+  --plaque-border: #7c8f8c;
+  --plaque-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.5), inset 0 2px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.22);
+  --lift: linear-gradient(180deg, #465257, #2d373a);
+  --well: rgba(0, 0, 0, 0.25);
+  --line: rgba(127, 217, 203, 0.5);
+  --hair: rgba(127, 217, 203, 0.22);
+  --accent: #7fd9cb;
+  --on-accent: #0f1719;
+  --accent-text: #7fd9cb;
+  --accent-rim: 0 solid transparent;
+  --accent-inner: inset 0 0 0 0 transparent;
+  --gold: #f0c46c;
+  --title: #e9f0ea;
+  --tagline: #a9e2d8;
+  --text: #e6ece6;
+  --text-secondary: #b5c4c0;
+  --radius-ui: 12px;
+  --radius-icon: 50%;
+  --radius-plaque: 20px;
+  --radius-pill: 999px;
+  --font-display: 'Cinzel', Georgia, serif;
+  --display-weight: 700;
+  --font-head: 'Almendra SC', Georgia, serif;
+  --font-ui: 'Cormorant Garamond', Georgia, serif;
+  --body-weight: 600;
+  --display-scale: 0.76;
+  --pad-x: 14px;
+  --pad-top: 16px;
+  --pad-bottom: 14px;
+  /* standing stone (PC) */
+  --stone-from: #4a585c;
+  --stone-to: #262f32;
+  --stone-line: #1a2224;
+  --stone-hi: rgba(255, 255, 255, 0.22);
+}
+
+:root[data-look='runestone'][data-theme='light'] {
+  --bg: #9fb6bd;
+  --panel: rgba(249, 246, 236, 0.96);
+  --plaque: linear-gradient(165deg, #f0ede3, #cbc6b7);
+  --plaque-border: #7f7b6c;
+  --plaque-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.5), inset 0 2px 0 rgba(255, 255, 255, 0.75),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.22);
+  --lift: linear-gradient(180deg, #f3f0e6, #cfcabb);
+  --well: rgba(255, 255, 255, 0.45);
+  --line: rgba(27, 75, 70, 0.55);
+  --hair: rgba(27, 75, 70, 0.22);
+  --accent: #1b5f59;
+  --on-accent: #ffffff;
+  --accent-text: #1b5f59;
+  --accent-rim: 0 solid transparent;
+  --accent-inner: inset 0 0 0 0 transparent;
+  --gold: #7a4f08;
+  --title: #2c3634;
+  --tagline: #24443f;
+  --text: #222b29;
+  --text-secondary: #47534f;
+  --stone-from: #dcd8cc;
+  --stone-to: #aaa595;
+  --stone-line: #7d7969;
+  --stone-hi: rgba(255, 255, 255, 0.7);
+}
+
+/* PC: a wider frame; heights come from the window */
+@media (min-width: 1024px) {
+  :root {
+    --pad-x: 58px;
+    --pad-top: clamp(30px, 5.6svh, 54px);
+    --pad-bottom: clamp(30px, 4.8svh, 46px);
+    --corner: clamp(58px, 9svh, 92px);
+    --book-edge: 22px;
+  }
+  :root[data-look='runestone'] {
+    --pad-x: 30px;
+    --pad-top: 24px;
+    --pad-bottom: 22px;
+  }
 }

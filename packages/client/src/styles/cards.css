@@ -1,0 +1,209 @@
+/* One playing card. Everything is measured in --u (1/96 of the card width), so a
+   card looks the same at every size. Colours are set per look/theme on the card
+   itself, so the settings screen can preview the other look. */
+.wz-card {
+  --u: calc(var(--w) / 96 * 1px);
+  position: relative;
+  box-sizing: border-box;
+  width: calc(96 * var(--u));
+  height: calc(134 * var(--u));
+  overflow: hidden;
+  border-radius: calc(var(--card-r) * var(--u));
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+  color: var(--card-ink);
+  user-select: none;
+}
+.wz-card[data-look='bookplate'] {
+  --card-r: 5;
+  --card-border: #6b5233;
+  --card-bg: radial-gradient(ellipse at 50% 38%, #f8eed3 0%, #ecdcb2 65%, #d9c28c 100%);
+  --card-shadow: 0 3px 9px rgba(0, 0, 0, 0.25);
+  --card-ink: #2b2015;
+  --card-big: #2b2015;
+  --card-dim: rgba(241, 228, 195, 0.6);
+  --c-red: #a8321c;
+  --c-blue: #2c4c8c;
+  --c-green: #2f6f4e;
+  --c-yellow: #96700c;
+}
+.wz-card[data-look='bookplate'][data-theme='dark'] {
+  --card-shadow: 0 3px 9px rgba(0, 0, 0, 0.55);
+  --card-dim: rgba(26, 18, 11, 0.42);
+}
+.wz-card[data-look='runestone'] {
+  --card-r: 9;
+  --card-border: #6f6b60;
+  --card-bg: linear-gradient(160deg, #d6d3c9, #aaa699);
+  --card-shadow:
+    0 3px 9px rgba(0, 0, 0, 0.25), inset 0 calc(1.5 * var(--u)) 0 rgba(255, 255, 255, 0.55),
+    inset 0 calc(-3 * var(--u)) calc(5 * var(--u)) rgba(0, 0, 0, 0.25);
+  --card-ink: #2e2d28;
+  --card-big: #3b3a34;
+  --card-cut: 0 1px 0 rgba(255, 255, 255, 0.75), 0 -1px 0 rgba(0, 0, 0, 0.35);
+  --card-dim: rgba(112, 110, 98, 0.45);
+  --rune-back: rgba(255, 255, 255, 0.55);
+  --c-red: #a5321d;
+  --c-blue: #23598a;
+  --c-green: #33692c;
+  --c-yellow: #8a5f08;
+}
+.wz-card[data-look='runestone'][data-theme='dark'] {
+  --card-border: #8a9a96;
+  --card-bg: linear-gradient(160deg, #4a5356, #2a3134);
+  --card-shadow:
+    0 3px 9px rgba(0, 0, 0, 0.55), inset 0 calc(1.5 * var(--u)) 0 rgba(255, 255, 255, 0.16),
+    inset 0 calc(-3 * var(--u)) calc(5 * var(--u)) rgba(0, 0, 0, 0.25);
+  --card-ink: #e9eee8;
+  --card-big: #dfe6df;
+  --card-cut: 0 1px 0 rgba(255, 255, 255, 0.18), 0 -1px 1px rgba(0, 0, 0, 0.8);
+  --card-dim: rgba(18, 24, 26, 0.55);
+  --rune-back: #11181a;
+  --c-red: #ff8a6b;
+  --c-blue: #8cc4f0;
+  --c-green: #9ddb88;
+  --c-yellow: #f5c45f;
+}
+.wz-card[data-suit='red'] {
+  --c: var(--c-red);
+}
+.wz-card[data-suit='blue'] {
+  --c: var(--c-blue);
+}
+.wz-card[data-suit='green'] {
+  --c: var(--c-green);
+}
+.wz-card[data-suit='yellow'] {
+  --c: var(--c-yellow);
+}
+.wz-card > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.wz-card-dim {
+  position: absolute;
+  inset: 0;
+  background: var(--card-dim);
+}
+.wz-card[data-look='bookplate'] .wz-num {
+  font-family: 'Grenze Gotisch', Georgia, serif;
+  font-weight: 600;
+}
+.wz-card[data-look='runestone'] .wz-num {
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+}
+.wz-idx {
+  position: absolute;
+  left: calc(3 * var(--u));
+  top: calc(5 * var(--u));
+  width: calc(26 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  font-size: calc(19 * var(--u));
+}
+.wz-idx-br {
+  left: auto;
+  top: auto;
+  right: calc(3 * var(--u));
+  bottom: calc(5 * var(--u));
+  transform: rotate(180deg);
+}
+.wz-idx .suit-sign {
+  color: var(--c);
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  margin-top: calc(1 * var(--u));
+}
+.wz-card[data-look='runestone'] .wz-idx {
+  font-size: calc(16.5 * var(--u));
+}
+.wz-card[data-look='runestone'] .wz-idx .suit-sign {
+  width: calc(10 * var(--u));
+  height: calc(14 * var(--u));
+  margin-top: calc(1.5 * var(--u));
+}
+.wz-big {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(40 * var(--u));
+  text-align: center;
+  line-height: 1;
+  font-size: calc(54 * var(--u));
+  color: var(--card-big);
+}
+.wz-card[data-look='runestone'] .wz-big {
+  top: calc(33 * var(--u));
+  font-size: calc(47 * var(--u));
+  text-shadow: var(--card-cut);
+}
+.wz-sign {
+  position: absolute;
+  color: var(--c);
+  line-height: 0;
+}
+.wz-sign .suit-sign {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+}
+.wz-sign-tr {
+  right: calc(20 * var(--u));
+  top: calc(20 * var(--u));
+}
+.wz-sign-bl {
+  left: calc(20 * var(--u));
+  bottom: calc(20 * var(--u));
+}
+.wz-rune {
+  position: absolute;
+  left: calc(37 * var(--u));
+  top: calc(86 * var(--u));
+  width: calc(22 * var(--u));
+  height: calc(31 * var(--u));
+  overflow: visible;
+  color: var(--c);
+}
+.wz-card[data-theme='dark'] .wz-rune {
+  filter: drop-shadow(0 0 calc(5 * var(--u)) var(--c));
+}
+.wz-frac {
+  position: absolute;
+  left: calc(7 * var(--u));
+  top: calc(12 * var(--u));
+  display: flex;
+  align-items: flex-start;
+  line-height: 1;
+  font-size: calc(17 * var(--u));
+}
+.wz-card[data-look='runestone'] .wz-frac {
+  left: calc(5 * var(--u));
+  top: calc(6 * var(--u));
+}
+.wz-frac > span {
+  font-size: calc(9.5 * var(--u));
+  margin: calc(1 * var(--u)) 0 0 calc(0.5 * var(--u));
+}
+.wz-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(1.5 * var(--u));
+  text-align: center;
+  white-space: nowrap;
+  line-height: 1.1;
+  letter-spacing: 0.05em;
+  font-family: 'IM Fell English SC', Georgia, serif;
+  font-size: calc(13 * var(--name-fit, 1) * var(--u));
+}
+.wz-card[data-look='runestone'] .wz-name {
+  bottom: calc(5 * var(--u));
+  font-family: 'Almendra SC', Georgia, serif;
+}

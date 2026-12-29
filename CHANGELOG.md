@@ -3,6 +3,22 @@
 All packages (`wizarden`, `@wizarden/shared`, `@wizarden/server`, `@wizarden/client`)
 share one version, bumped on every delivered build.
 
+## 0.4.2 — 2026-12-29
+
+The four smaller problems from the same review, each with a test.
+
+- **Names are unique in a room.** Joining with a name someone there already has
+  (capitals make no difference) asks you to choose another one.
+- **Guessing room codes is limited:** after 10 wrong codes from one address, one more
+  try every 6 seconds. Right codes never count, so a group on one Wi-Fi can all join.
+- **Cloud:** the trick you just won counts before you are asked to change your bid,
+  and the question shows your tricks and your bid. The same goes for the Juggler
+  and the Witch.
+- **Empty rooms are cleaned up:** a finished game 30 minutes after the last player
+  is gone, a game that was never finished after 12 hours, and any room at once when
+  everybody left on purpose. Lobbies still stay for 10 minutes. This does not
+  change when the server may sleep.
+
 ## 0.4.1 — 2026-12-29
 
 Bug fixes from the quality review of 0.4.0, each with a test.

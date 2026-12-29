@@ -213,7 +213,11 @@ export function ActionPanel({
   if (decision.kind === 'cloudAdjust') {
     const bid = you?.bid ?? 0;
     return (
-      <Panel compact={compact} title={t('yourDecision')} text={t('cloudAdjust')}>
+      <Panel
+        compact={compact}
+        title={t('yourDecision')}
+        text={t('cloudAdjust', { won: you?.tricksWon ?? 0, bid })}
+      >
         <div className="flex justify-center gap-2">
           <Button
             variant="secondary"

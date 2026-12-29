@@ -30,6 +30,8 @@ export type LeadConstraint =
 /** Ordered post-winner stages (spec §7.2 steps 2–5). */
 export type ResolveStage = 'bomb' | 'juggler' | 'cloud' | 'witch';
 export const RESOLVE_STAGES: readonly ResolveStage[] = ['bomb', 'juggler', 'cloud', 'witch'];
+/** The only stage that can void the trick; after it, the winner is final. */
+export const VOIDING_STAGE: ResolveStage = 'bomb';
 
 /**
  * Engine context handed to behaviors. Exposes read access to the current

@@ -623,10 +623,10 @@ Each phase lists its **goal**, **deliverables**, and a **runnable acceptance gat
 Because the room URL can be shared and the server is public, treat all client input as untrusted.
 
 - **Payload validation.** Validate every inbound event's shape/types at the server boundary (a lightweight schema/guard per event). Reject malformed input with `MALFORMED_PAYLOAD`. Cap string lengths and array sizes; ignore unknown fields.
-- **Display names.** Trim; collapse whitespace; strip control characters; enforce length (1–20 visible chars); reject empty-after-trim. Recommend allowing duplicates but disambiguating by seat in the UI. Provide a default like "Player" if needed. Profanity filter out of scope unless trivial.
-- **Rate limiting.** Per-socket limits on room creation and action spam (token-bucket on `room:create` and on `play`/`bid`/`resolve`) returning `RATE_LIMITED`. Cap concurrent rooms server-wide and players per room (6) to bound memory.
+- **Display names.** Trim; collapse whitespace; strip control characters; enforce length (1–20 visible chars); reject empty-after-trim. Unique within a room, ignoring case (`NAME_TAKEN`, since v0.4.2). Provide a default like "Player" if needed. Profanity filter out of scope unless trivial.
+- **Rate limiting.** Per-socket limits on room creation and action spam (token-bucket on `room:create` and on `play`/`bid`/`resolve`) returning `RATE_LIMITED`. Wrong room codes are limited per network address (10, then one per 6 s; `WrongCodeLimiter`), because a new connection is free; right codes never count. Cap concurrent rooms server-wide and players per room (6) to bound memory.
 - **Authority checks.** Server is the only authority: re-verify host-only actions (`game:start`, `configureSpecials`, `removePlayer`, `playAgain`, bot add/remove), turn ownership, and decision ownership on every action regardless of what the client UI allows.
-- **Room codes.** Treat the code as the only access control (fine for friends). Codes are unguessable-enough (4–6 chars, unambiguous alphabet, §4 Phase 4) and rooms are reaped when empty: a lobby whose players have **all disconnected** is kept for a **10-minute grace period** (the host often leaves the browser to share the link), a lobby everyone has **left** closes at once, and reaping only ever considers the room that changed (never other rooms). Started games keep their seats for rejoin.
+- **Room codes.** Treat the code as the only access control (fine for friends). Codes are unguessable-enough (4–6 chars, unambiguous alphabet, §4 Phase 4) and rooms are reaped when empty: a lobby whose players have **all disconnected** is kept for a **10-minute grace period** (the host often leaves the browser to share the link), a lobby everyone has **left** closes at once, and reaping only ever considers the room that changed (never other rooms). Started games keep their seats for rejoin: an unfinished game for 12 hours after the last player disconnected, a finished one for 30 minutes (`EMPTY_GRACE_MS`). A room nobody can return to closes at once. None of this affects keep-awake (§24.1).
 
 **Gate** (Phase 4): oversized/malformed payloads, blank/over-long names, host-only actions from non-hosts, and rapid action spam are all rejected with the right codes; player and room caps hold.
 
@@ -772,11 +772,12 @@ Supersedes the visual style of §13/§14 (fonts, card faces, colours, centred PC
 - **Witch.** Step 1: tap a card in the trick on the table; step 2: tap a card in the hand. Same `witchSwap` intent as before.
 - **PC.** Start, lobby and game over use two pages / panels instead of a centred phone column.
 
-## 27. Fixes v0.4.1
+## 27. Fixes v0.4.1 and v0.4.2
 
 - **Host = owner or stand-in.** `RoomPlayer.isOwner` marks who made the room. `Room.migrateHost()` runs on every join, drop, return and departure: the owner is host whenever connected, otherwise the current host, otherwise the first connected active human. Exactly one active player is host at any time. When the owner leaves or is removed, the next host becomes the owner.
 - **One seat per socket.** `room:create`, `room:join` and `room:rejoin` first release the seat the socket already holds (lobby: freed; running game: reserved, as with a lost connection). A repeated create while alone in an unstarted room, or a repeated join of the same room, returns the existing seat. Actions are refused when the socket no longer holds its seat. The client queues only the last create/join made while offline, and sends it instead of the `room:rejoin` of an old session.
 - **Vampire.** Delegates `identity`, `leadConstraint`, `playChoice` and the resolve stages to the behavior of the round's trump card. If a fresh flip (copying the Werewolf) needs a declaration, the trick pauses for `chooseTrump` and then `copyChoice`, resolved with `{ suit }` or `{ as }`.
 - **Playable cards.** `ClientGameState.playable: { cardId, choice }[]` lists what you may play now and what to declare with it; empty when it isn't your turn. The client has no legality rules of its own.
+- **Trick counted early (v0.4.2).** `tricksWon` goes up right after the Bomb stage (`VOIDING_STAGE`), so Juggler, Cloud and Witch decisions are made with the right count.
 - **Finished trick.** `CompletedTrick.plays` is the trick as played, before a Witch swap; `swap: { seat, taken, given } | null` tells what changed. The phone table keeps room free for that extra line.
 - **Declarations are visible.** A played card carries a small label with its announced colour (sign, plus name when there is room) or Wizard / Jester.

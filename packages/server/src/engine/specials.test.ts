@@ -357,6 +357,8 @@ describe('Cloud', () => {
     expect(s.decisions[1]!.kind).toBe('jugglerPass');
     s = ok(applyResolve(s, 0, { cardId: 'n-red-2' }));
     s = ok(applyResolve(s, 1, { cardId: 'n-blue-2' }));
+    // the trick already counts while anyone is still choosing
+    expect(s.players.map((p) => p.tricksWon)).toEqual([0, 1]);
     // now cloud adjusts the winner (cloud 9.75 trump beats juggler 7.5) = seat 1
     expect(awaitingDecisionSeats(s)).toEqual([1]);
     expect(s.decisions[1]!.kind).toBe('cloudAdjust');

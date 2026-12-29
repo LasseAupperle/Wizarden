@@ -10,6 +10,7 @@ import { SessionStore } from './rooms/sessions.js';
 import { InMemoryLeaderboard, type LeaderboardStore } from './rooms/leaderboard.js';
 import { RedisLeaderboard } from './rooms/redisLeaderboard.js';
 import { registerSocketHandlers } from './net/handlers.js';
+import { WrongCodeLimiter } from './net/rateLimit.js';
 import { loadConfig } from './config.js';
 import { startKeepAwake } from './keepAwake.js';
 import { logger } from './logger.js';
@@ -91,6 +92,7 @@ export function createWizardenServer(options: WizardenServerOptions = {}): Wizar
   });
 
   const sessions = new SessionStore();
+  const wrongCodes = new WrongCodeLimiter();
   const roomManager = new RoomManager(
     {
       enableDebug,
@@ -106,7 +108,13 @@ export function createWizardenServer(options: WizardenServerOptions = {}): Wizar
   );
 
   io.on('connection', (socket) => {
-    registerSocketHandlers(io, socket, { roomManager, sessions, leaderboard, enableDebug });
+    registerSocketHandlers(io, socket, {
+      roomManager,
+      sessions,
+      leaderboard,
+      wrongCodes,
+      enableDebug,
+    });
   });
 
   return {

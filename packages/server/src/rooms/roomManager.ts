@@ -1,16 +1,23 @@
 // Creates/finds rooms and generates unique short room codes (uppercase, no
-// ambiguous chars), regenerating on collision. Closes abandoned lobbies.
+// ambiguous chars), regenerating on collision. Closes abandoned rooms.
 
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '@wizarden/shared';
 import { Room, type RoomOptions } from './room.js';
 
 /**
- * How long a lobby whose players have ALL disconnected is kept before closing.
- * On phones the host typically leaves the browser to share the invite link
- * (WhatsApp etc.) and the backgrounded tab's socket drops — the room must still
- * be there when they and their friends come back.
+ * How long a room is kept after ALL its players have disconnected.
+ * - lobby: on phones the host typically leaves the browser to share the invite
+ *   link (WhatsApp etc.) and the backgrounded tab's socket drops. The room must
+ *   still be there when they and their friends come back.
+ * - playing: long, so a game can be picked up later the same day. (This only
+ *   keeps the room in memory; how long it keeps the server awake is separate.)
+ * - finished: time to come back for the final scores or another game.
  */
-export const LOBBY_EMPTY_GRACE_MS = 10 * 60 * 1000;
+export const EMPTY_GRACE_MS: Record<ReturnType<Room['stage']>, number> = {
+  lobby: 10 * 60 * 1000,
+  playing: 12 * 60 * 60 * 1000,
+  finished: 30 * 60 * 1000,
+};
 
 export interface RoomManagerOptions {
   lobbyGraceMs?: number;
@@ -61,21 +68,22 @@ export class RoomManager {
    * Call after a player of THIS room disconnects or leaves. Only this room is
    * considered — never other rooms (a game where everyone is briefly offline
    * must not be swept up by an unrelated lobby's disconnect).
-   * - No seats left at all (everyone left on purpose): close now.
-   * - A lobby whose humans are all disconnected: close after the grace period,
-   *   unless someone is back by then.
-   * Started games are never reaped here (seats are kept for rejoin).
+   * - Nobody can come back (everyone left on purpose): close now.
+   * - Everyone is disconnected: close after the grace period for the room's
+   *   stage, unless someone is back by then.
    */
   reapIfAbandoned(room: Room): void {
     const code = room.code;
     if (this.rooms.get(code) !== room) return;
-    if (room.players.length === 0) return this.remove(code);
-    if (room.started || !room.isEmpty()) return;
     this.clearReapTimer(code);
-    const timer = setTimeout(() => {
-      this.reapTimers.delete(code);
-      if (this.rooms.get(code) === room && !room.started && room.isEmpty()) this.remove(code);
-    }, this.mgr.lobbyGraceMs ?? LOBBY_EMPTY_GRACE_MS);
+    if (room.isDeserted()) return this.remove(code);
+    if (!room.isEmpty()) return;
+    const stage = room.stage();
+    const grace = (stage === 'lobby' ? this.mgr.lobbyGraceMs : undefined) ?? EMPTY_GRACE_MS[stage];
+    const left = room.lastHumanSeenAt + grace - Date.now();
+    if (left <= 0) return this.remove(code);
+    // Look again then: someone may have been back in the meantime.
+    const timer = setTimeout(() => this.reapIfAbandoned(room), left);
     timer.unref?.();
     this.reapTimers.set(code, timer);
   }

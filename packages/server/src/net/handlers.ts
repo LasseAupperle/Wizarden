@@ -21,7 +21,7 @@ import type { LeaderboardStore } from '../rooms/leaderboard.js';
 import type { ResolvePayload } from '../engine/game.js';
 import { broadcastRoom, projectFor } from './broadcast.js';
 import { BadPayload, cleanName, parse } from './validate.js';
-import { SocketLimiter } from './rateLimit.js';
+import { clientAddress, SocketLimiter, type WrongCodeLimiter } from './rateLimit.js';
 import { logger } from '../logger.js';
 
 const LEADERBOARD_TOP = 5;
@@ -33,6 +33,7 @@ export interface HandlerDeps {
   roomManager: RoomManager;
   sessions: SessionStore;
   leaderboard: LeaderboardStore;
+  wrongCodes: WrongCodeLimiter;
   enableDebug: boolean;
 }
 
@@ -46,8 +47,9 @@ function emitError(socket: Sock, code: ErrorCode, message: string): void {
 }
 
 export function registerSocketHandlers(io: Io, socket: Sock, deps: HandlerDeps): void {
-  const { roomManager, sessions } = deps;
+  const { roomManager, sessions, wrongCodes } = deps;
   const limiter = new SocketLimiter();
+  const address = clientAddress(socket.handshake);
 
   const bindRoom = (room: Room) => {
     room.onChange = () => broadcastRoom(io, room);
@@ -159,8 +161,13 @@ export function registerSocketHandlers(io: Io, socket: Sock, deps: HandlerDeps):
     const { name, code } = parse.roomJoin(raw);
     const clean = cleanName(name);
     if (!clean) return emitError(socket, ErrorCodes.nameInvalid, 'please enter a name');
+    if (wrongCodes.isBlocked(address))
+      return emitError(socket, ErrorCodes.rateLimited, 'too many wrong codes');
     const room = roomManager.get(code);
-    if (!room) return emitError(socket, ErrorCodes.roomNotFound, 'room not found');
+    if (!room) {
+      wrongCodes.countWrongCode(address);
+      return emitError(socket, ErrorCodes.roomNotFound, 'room not found');
+    }
     const own = ownSeat();
     if (own?.room === room && own.player.token) {
       // Tapped again: they are already in, don't seat them twice.
@@ -169,6 +176,8 @@ export function registerSocketHandlers(io: Io, socket: Sock, deps: HandlerDeps):
     if (room.started) return emitError(socket, ErrorCodes.gameInProgress, 'game already started');
     if (room.players.length >= MAX_PLAYERS)
       return emitError(socket, ErrorCodes.roomFull, 'room is full');
+    if (room.hasName(clean))
+      return emitError(socket, ErrorCodes.nameTaken, 'someone here already has that name');
     releaseSeat();
     const player = room.addPlayer(clean, { socketId: socket.id });
     player.token = sessions.create(room.code, player.seat).token;

@@ -15,6 +15,7 @@ import {
 import { getBehavior } from './cards/registry.js';
 import {
   RESOLVE_STAGES,
+  VOIDING_STAGE,
   type CardBehavior,
   type Effective,
   type EngineCtx,
@@ -226,6 +227,9 @@ export function continueResolution(state: GameState): void {
     }
     res.voided = ctx.voided;
     res.stageIndex++;
+    // The winner is settled now: count the trick before anyone has to decide
+    // something (a Cloud's new bid depends on the tricks you have).
+    if (stage === VOIDING_STAGE && !res.voided) playerAt(state, res.wouldBeWinner)!.tricksWon += 1;
 
     if (Object.keys(state.decisions).length > 0) return; // pause for decision(s)
   }
@@ -233,12 +237,11 @@ export function continueResolution(state: GameState): void {
   finalizeTrick(state);
 }
 
-/** Award the trick (unless voided), then start the next trick or score the round. */
+/** Clear the resolved trick, then start the next trick or score the round. */
 export function finalizeTrick(state: GameState): void {
   const round = state.round!;
   const res = round.resolution!;
 
-  if (!res.voided) playerAt(state, res.wouldBeWinner)!.tricksWon += 1;
   round.leadSeat = res.wouldBeWinner; // would-be winner leads next even after a Bomb
   round.resolution = undefined;
   state.trickSeq = (state.trickSeq ?? 0) + 1;

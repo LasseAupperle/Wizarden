@@ -125,7 +125,7 @@ falls back to in-memory (resets on restart). Full-game win = 1 pt, half-game =
 
 ## Versioning
 
-All packages share one version (currently **0.4.1**), bumped on every delivered
+All packages share one version (currently **0.4.2**), bumped on every delivered
 build; see [`CHANGELOG.md`](./CHANGELOG.md).
 
 ## Build plan

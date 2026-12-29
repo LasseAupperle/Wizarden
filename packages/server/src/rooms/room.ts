@@ -144,12 +144,29 @@ export class Room {
     return this.players.find((p) => p.token === token);
   }
 
+  /** Is this name in use here? Upper/lower case makes no difference. */
+  hasName(name: string): boolean {
+    const plain = (n: string) => n.normalize('NFKC').toLowerCase();
+    return this.players.some((p) => plain(p.name) === plain(name));
+  }
+
   hostSeat(): number | null {
     return this.players.find((p) => p.isHost)?.seat ?? null;
   }
 
   isEmpty(): boolean {
     return this.players.every((p) => !p.connected && !p.isBot);
+  }
+
+  /** Nobody is here and nobody can come back: every human left or was removed. */
+  isDeserted(): boolean {
+    return this.players.every((p) => p.isBot || (!p.connected && p.token === null));
+  }
+
+  /** Lobby, game being played, or a finished game showing the final scores. */
+  stage(): 'lobby' | 'playing' | 'finished' {
+    if (!this.started || !this.game) return 'lobby';
+    return this.game.phase === 'gameOver' ? 'finished' : 'playing';
   }
 
   /**
@@ -160,8 +177,7 @@ export class Room {
    */
   needsServer(now: number, graceMs: number): boolean {
     if (this.players.some((p) => p.connected && !p.isBot)) return true;
-    const unfinished = this.started && this.game !== null && this.game.phase !== 'gameOver';
-    return unfinished && now - this.lastHumanSeenAt < graceMs;
+    return this.stage() === 'playing' && now - this.lastHumanSeenAt < graceMs;
   }
 
   configureSpecials(seat: number, specials: SpecialType[]): RoomResult {
@@ -385,6 +401,8 @@ export class Room {
 
   /** Voluntary leave / host removal. Lobby frees the seat; mid-game departs (§7.6). */
   leave(seat: number): RoomResult {
+    const leaving = this.playerBySeat(seat);
+    if (leaving?.connected && !leaving.isBot) this.lastHumanSeenAt = Date.now();
     if (!this.started || !this.game) {
       this.players = this.players.filter((p) => p.seat !== seat);
       this.migrateHost();

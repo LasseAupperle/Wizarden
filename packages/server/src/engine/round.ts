@@ -13,7 +13,7 @@ import {
   type GameState,
 } from './internalState.js';
 import { createRng } from './rng.js';
-import { makeCtx, resolveTrick } from './resolve.js';
+import { answersChoice, makeCtx, playChoiceOf, resolveTrick } from './resolve.js';
 import { scoreRound } from './scoring.js';
 
 /** Deal `roundNumber` cards to each active player, flip trump, resolve trump. */
@@ -160,19 +160,38 @@ export function recordPlayAndAdvance(
     getBehavior(card.special).onPlay?.(makeCtx(state), play);
   }
 
-  // A play-time decision (Vampire's fresh-flip Wizard => choose trump) pauses the
-  // trick; it resumes from this seat once the choice is resolved (see game.ts).
+  continueAfterPlay(state);
+}
+
+/**
+ * Move on from the newest play. A Vampire's fresh flip can leave its player with
+ * something to choose: first the trump colour, then what the copied card has to
+ * declare. The trick pauses for each choice and comes back here once it's made
+ * (see game.ts).
+ */
+export function continueAfterPlay(state: GameState): void {
+  const round = state.round!;
+  const newest = round.currentTrick.at(-1)!;
+
+  if (Object.keys(state.decisions).length === 0) {
+    const choice = playChoiceOf(newest.card, makeCtx(state));
+    if (choice && !answersChoice(choice, newest.decision)) {
+      state.decisions[newest.seat] = { kind: 'copyChoice', seat: newest.seat, choice };
+    }
+  }
   if (Object.keys(state.decisions).length > 0) {
     state.phase = 'trumpDecision';
     state.currentTurnSeat = null;
-    round.resumeTrickAfterTrump = true;
+    round.resumeTrick = true;
     return;
   }
 
+  round.resumeTrick = false;
   if (round.currentTrick.length === activeCount(state)) {
     resolveTrick(state);
   } else {
-    state.currentTurnSeat = nextActiveAfter(state, seat);
+    state.phase = 'trick';
+    state.currentTurnSeat = nextActiveAfter(state, newest.seat);
   }
 }
 

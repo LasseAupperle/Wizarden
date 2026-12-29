@@ -12,6 +12,7 @@ import {
 } from '@wizarden/shared';
 import { awaitingDecisionSeats, playerAt } from '../engine/internalState.js';
 import { toPlayerPublic } from '../engine/game.js';
+import { playableCards } from '../engine/resolve.js';
 import type { Room, RoomPlayer } from '../rooms/room.js';
 
 type Io = Server<ClientToServerEvents, ServerToClientEvents>;
@@ -41,6 +42,7 @@ export function projectFor(room: Room, seat: number): ClientGameState {
       players: room.players.map(lobbyPublic),
       yourSeat: seat,
       yourHand: [],
+      playable: [],
       roundNumber: 0,
       totalRounds: 0,
       gameMode: room.gameMode,
@@ -78,6 +80,7 @@ export function projectFor(room: Room, seat: number): ClientGameState {
     players,
     yourSeat: seat,
     yourHand: playerAt(g, seat)?.hand ?? [],
+    playable: room.holdingTrick ? [] : playableCards(g, seat),
     roundNumber: g.round?.roundNumber ?? 0,
     totalRounds: g.totalRounds,
     gameMode: g.gameMode,
@@ -89,7 +92,11 @@ export function projectFor(room: Room, seat: number): ClientGameState {
     currentTrick: g.round?.currentTrick ?? [],
     lastTrick:
       room.holdingTrick && g.round?.lastTrick
-        ? { plays: g.round.lastTrick.plays, winnerSeat: g.round.lastTrick.winnerSeat }
+        ? {
+            plays: g.round.lastTrick.plays,
+            winnerSeat: g.round.lastTrick.winnerSeat,
+            swap: g.round.lastTrick.swap,
+          }
         : null,
     selectedSpecials: g.selectedSpecials,
     pendingDecision: g.decisions[seat] ?? null,

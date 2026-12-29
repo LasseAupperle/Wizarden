@@ -6,7 +6,7 @@
 // EngineCtx, Effective, and the outcome/constraint types are engine-internal
 // (defined here, not in @wizarden/shared).
 
-import type { PendingDecision, SpecialType, Suit, TrickPlay } from '@wizarden/shared';
+import type { PendingDecision, PlayChoice, SpecialType, Suit, TrickPlay } from '@wizarden/shared';
 import type { GameState, RoundState } from '../internalState.js';
 
 /** Normalised ranking identity of a played card (after shapeshifter/vampire). */
@@ -67,6 +67,9 @@ export interface CardBehavior {
   /** This special's ranking identity in the trick. */
   identity(play: TrickPlay, ctx: EngineCtx): Effective;
 
+  /** What the player must declare with this card (none: omit, or return null). */
+  playChoice?(ctx: EngineCtx): PlayChoice | null;
+
   /** Pre-bid mandatory step when HELD (Werewolf only). Most omit this. */
   preBid?(ctx: EngineCtx, seat: number): void;
 
@@ -74,8 +77,10 @@ export interface CardBehavior {
   onPlay?(ctx: EngineCtx, play: TrickPlay): void;
 
   /** Which ordered stages this special participates in (default: none). */
-  handlesStage?(stage: ResolveStage): boolean;
+  handlesStage?(stage: ResolveStage, ctx: EngineCtx): boolean;
 
-  /** Ordered post-resolution hook; may raise pending decision(s). */
-  onStage?(stage: ResolveStage, ctx: EngineCtx): void;
+  /** Ordered post-resolution hook for this special's `play`; may raise pending
+   *  decision(s). Use `play.seat` for its player: a Vampire passes its own play
+   *  on to the card it copies. */
+  onStage?(stage: ResolveStage, ctx: EngineCtx, play: TrickPlay): void;
 }

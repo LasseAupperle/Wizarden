@@ -18,6 +18,7 @@ import {
   type Card,
   type ErrorCode,
   type GameMode,
+  type PendingDecision,
   type PlayDecision,
   type PlayerPublic,
   type SpecialType,
@@ -35,12 +36,19 @@ import {
 import {
   applyChosenTrump,
   beginBidding,
+  continueAfterPlay,
   dealAndStartRound,
-  nextActiveAfter,
   recordBidAndAdvance,
   recordPlayAndAdvance,
 } from './round.js';
-import { continueResolution, isLegalPlay, makeCtx, resolveTrick } from './resolve.js';
+import {
+  answersChoice,
+  continueResolution,
+  isLegalPlay,
+  makeCtx,
+  playChoiceOf,
+} from './resolve.js';
+import type { EngineCtx } from './cards/types.js';
 
 export interface EngineError {
   code: ErrorCode;
@@ -137,35 +145,17 @@ export function applyBid(state: GameState, seat: number, bid: number): ActionRes
   return { ok: true, state: s };
 }
 
+/** Keep the declaration only where the card asks for one, and insist on it there. */
 function normalizePlayDecision(
   card: Card,
   decision: PlayDecision,
+  ctx: EngineCtx,
 ): { ok: true; decision: PlayDecision } | { ok: false; error: EngineError } {
-  if (isSpecial(card, 'shapeshifter')) {
-    if (
-      decision.type !== 'shapeshifter' ||
-      (decision.as !== 'wizard' && decision.as !== 'jester')
-    ) {
-      return {
-        ok: false,
-        error: {
-          code: ErrorCodes.invalidDecision,
-          message: 'shapeshifter must declare wizard|jester',
-        },
-      };
-    }
-    return { ok: true, decision };
-  }
-  if (isSpecial(card, 'juggler') || isSpecial(card, 'cloud')) {
-    if (decision.type !== 'announceSuit' || !SUITS.includes(decision.suit)) {
-      return {
-        ok: false,
-        error: { code: ErrorCodes.invalidDecision, message: 'juggler/cloud must announce a suit' },
-      };
-    }
-    return { ok: true, decision };
-  }
-  return { ok: true, decision: { type: 'none' } };
+  const choice = playChoiceOf(card, ctx);
+  if (!choice) return { ok: true, decision: { type: 'none' } };
+  if (answersChoice(choice, decision)) return { ok: true, decision };
+  const message = choice === 'suit' ? 'must announce a suit' : 'must declare wizard|jester';
+  return { ok: false, error: { code: ErrorCodes.invalidDecision, message } };
 }
 
 /** Play a card for the current player (must be legal; carries its PlayDecision). */
@@ -185,10 +175,10 @@ export function applyPlay(
   const card = player.hand.find((c) => c.id === cardId);
   if (!card) return fail(ErrorCodes.illegalMove, 'card not in hand');
 
-  const norm = normalizePlayDecision(card, decision);
+  const ctx = makeCtx(state);
+  const norm = normalizePlayDecision(card, decision, ctx);
   if (!norm.ok) return { ok: false, error: norm.error };
 
-  const ctx = makeCtx(state);
   if (!isLegalPlay(player.hand, card, round.currentTrick, ctx)) {
     return fail(ErrorCodes.illegalMove, 'must follow the led suit');
   }
@@ -204,7 +194,8 @@ export type ResolvePayload =
   | { suit: Suit | null }
   | { delta: 1 | -1 }
   | { takeId: string; giveId: string }
-  | { cardId: string };
+  | { cardId: string }
+  | { as: 'wizard' | 'jester' };
 
 /** Resolve the outstanding decision owned by `seat`, dispatching on its kind. */
 export function applyResolve(
@@ -226,6 +217,8 @@ export function applyResolve(
       return resolveWitch(state, seat, payload);
     case 'jugglerPass':
       return resolveJuggler(state, seat, payload);
+    case 'copyChoice':
+      return resolveCopyChoice(state, decision, payload);
   }
 }
 
@@ -243,19 +236,35 @@ function resolveChooseTrump(state: GameState, seat: number, payload: ResolvePayl
   const s = clone(state);
   delete s.decisions[seat];
   const round = s.round;
-  if (round?.resumeTrickAfterTrump) {
+  if (round?.resumeTrick) {
     // Mid-trick Vampire fresh-flip choice: set trump, then resume the paused trick.
     round.trumpSuit = suit;
-    round.resumeTrickAfterTrump = false;
-    if (round.currentTrick.length === activeCount(s)) {
-      resolveTrick(s);
-    } else {
-      s.phase = 'trick';
-      s.currentTurnSeat = nextActiveAfter(s, seat);
-    }
+    continueAfterPlay(s);
   } else {
     applyChosenTrump(s, suit); // pre-bid trump choice -> begin bidding
   }
+  return { ok: true, state: s };
+}
+
+/** The Vampire declares what the card it just copied asks for, then the trick resumes. */
+function resolveCopyChoice(
+  state: GameState,
+  owed: Extract<PendingDecision, { kind: 'copyChoice' }>,
+  payload: ResolvePayload,
+): ActionResult {
+  const decision: PlayDecision =
+    'suit' in payload && payload.suit !== null
+      ? { type: 'announceSuit', suit: payload.suit }
+      : 'as' in payload
+        ? { type: 'shapeshifter', as: payload.as }
+        : { type: 'none' };
+  if (!answersChoice(owed.choice, decision)) {
+    return fail(ErrorCodes.invalidDecision, `copyChoice requires a ${owed.choice}`);
+  }
+  const s = clone(state);
+  delete s.decisions[owed.seat];
+  s.round!.currentTrick.at(-1)!.decision = decision;
+  continueAfterPlay(s);
   return { ok: true, state: s };
 }
 
@@ -329,6 +338,7 @@ function resolveWitch(state: GameState, seat: number, payload: ResolvePayload): 
     card: give,
     decision: { type: 'none' },
   };
+  round.resolution!.swap = { seat, taken, given: give };
 
   delete s.decisions[seat];
   continueResolution(s);

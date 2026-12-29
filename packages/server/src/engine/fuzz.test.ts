@@ -16,7 +16,7 @@ import {
   type ActionResult,
 } from './game.js';
 import { awaitingDecisionSeats, playerAt, type GameState } from './internalState.js';
-import { isLegalPlay, makeCtx } from './resolve.js';
+import { playableCards } from './resolve.js';
 
 const ALL_SPECIALS: SpecialType[] = [
   'dragon',
@@ -89,6 +89,10 @@ function step(s: GameState, rnd: () => number, seed: number): GameState {
     case 'preBid':
     case 'trumpDecision': {
       const seat = awaitingDecisionSeats(s)[0]!;
+      const owed = s.decisions[seat]!;
+      if (owed.kind === 'copyChoice' && owed.choice === 'wizardOrJester') {
+        return unwrap(applyResolve(s, seat, { as: rnd() < 0.5 ? 'wizard' : 'jester' }), seed);
+      }
       const suit = rnd() < 0.1 && s.decisions[seat]!.kind === 'werewolfSwap' ? null : pick(SUITS);
       return unwrap(applyResolve(s, seat, { suit }), seed);
     }
@@ -99,16 +103,14 @@ function step(s: GameState, rnd: () => number, seed: number): GameState {
     }
     case 'trick': {
       const seat = s.currentTurnSeat!;
-      const p = playerAt(s, seat)!;
-      const ctx = makeCtx(s);
-      const legal = p.hand.filter((c) => isLegalPlay(p.hand, c, s.round!.currentTrick, ctx));
-      const card = pick(legal.length > 0 ? legal : p.hand);
+      const playable = playableCards(s, seat);
+      if (playable.length === 0) throw new Error(`[seed ${seed}] nothing playable on own turn`);
+      const { cardId, choice } = pick(playable);
       let decision: PlayDecision = { type: 'none' };
-      if (card.kind === 'special' && card.special === 'shapeshifter')
+      if (choice === 'wizardOrJester')
         decision = { type: 'shapeshifter', as: rnd() < 0.5 ? 'wizard' : 'jester' };
-      else if (card.kind === 'special' && (card.special === 'juggler' || card.special === 'cloud'))
-        decision = { type: 'announceSuit', suit: pick(SUITS) };
-      return unwrap(applyPlay(s, seat, card.id, decision), seed);
+      else if (choice === 'suit') decision = { type: 'announceSuit', suit: pick(SUITS) };
+      return unwrap(applyPlay(s, seat, cardId, decision), seed);
     }
     case 'trickResolving': {
       const seat = awaitingDecisionSeats(s)[0]!;
@@ -120,7 +122,7 @@ function step(s: GameState, rnd: () => number, seed: number): GameState {
       if (d.kind === 'jugglerPass') {
         return unwrap(applyResolve(s, seat, { cardId: pick(playerAt(s, seat)!.hand).id }), seed);
       }
-      // witchSwap
+      if (d.kind !== 'witchSwap') throw new Error(`[seed ${seed}] unexpected ${d.kind}`);
       return unwrap(
         applyResolve(s, seat, {
           takeId: pick(d.trickCardIds),

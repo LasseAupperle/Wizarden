@@ -51,20 +51,23 @@ export function PhoneTable({
   // always sits next to the trump card instead of below it.
   const compact = h < 290;
   // What lies over the lower edge of the table; the trick shrinks to stay clear of it.
-  const bottom = panel ? panel(compact) : compact && held ? <TrickCaption game={game} /> : null;
+  const captionBelow = held !== null && (compact || held.swap !== null); // a swap adds a line
+  const bottom = panel ? panel(compact) : captionBelow ? <TrickCaption game={game} /> : null;
   const covered = bottom ? bottomSize.h + 4 : 0;
   const beside = panel !== null || compact;
+  const free = h - covered - (beside ? 0 : TRUMP_H);
   const rows = beside && seats > 4 ? 2 : 1;
   const room = beside ? w - TRUMP_W - 10 : w;
   const perRow = Math.ceil(seats / rows);
   // Very little room: the names go (they are above, in the same order), not the cards.
-  const names = (h - covered) / rows - NAME_H > 48;
-  const maxH = (h - covered) / rows - (names ? NAME_H : 0) - 6;
+  const names = free / rows - NAME_H > 48;
+  const maxH = free / rows - (names ? NAME_H : 0) - 6;
   const cardW = Math.floor(
     Math.max(34, Math.min(66, (room - (perRow - 1) * GAP) / perRow, (maxH * 96) / 134)),
   );
-  // centred on the circle, but never on top of the trump card
-  const trickTop = Math.max(TRUMP_H, h / 2 - (cardHeight(cardW) + NAME_H) / 2);
+  // centred on the circle, but clear of the bottom edge's text and the trump card
+  const trickH = cardHeight(cardW) + NAME_H;
+  const trickTop = Math.max(TRUMP_H, Math.min((h - trickH) / 2, h - covered - trickH - 6));
   const circle = Math.min(w * 1.02, h * 0.94);
 
   return (
@@ -118,7 +121,7 @@ export function PhoneTable({
                 );
               })}
             </div>
-            {!compact && <TrickCaption game={game} />}
+            {!captionBelow && <TrickCaption game={game} />}
           </div>
         </>
       )}

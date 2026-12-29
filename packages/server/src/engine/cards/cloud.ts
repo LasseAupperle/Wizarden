@@ -16,6 +16,7 @@ function announced(play: TrickPlay, ctx: EngineCtx): Suit {
 export const cloud: CardBehavior = {
   special: 'cloud',
   onTrumpFlip: () => ({ type: 'chooseTrump' }),
+  playChoice: () => 'suit',
   leadConstraint: (play, ctx) => ({ type: 'followAnnounced', suit: announced(play, ctx) }),
   identity: (play, ctx) => ({ kind: 'suited', suit: announced(play, ctx), value: CLOUD_RANK }),
   handlesStage: (stage: ResolveStage) => stage === 'cloud',

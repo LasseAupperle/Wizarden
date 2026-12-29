@@ -17,7 +17,7 @@ import {
   type GameState,
 } from './internalState.js';
 import { applyPreBidAndTrump, dealAndStartRound } from './round.js';
-import { determineWinner, isLegalPlay, makeCtx } from './resolve.js';
+import { determineWinner, isLegalPlay, makeCtx, playableCards } from './resolve.js';
 import { RESOLVE_STAGES, type Effective } from './cards/types.js';
 
 // ---- builders ----
@@ -495,6 +495,183 @@ describe('Vampire', () => {
     // trick resumes from the next active seat
     expect(s.phase).toBe('trick');
     expect(s.currentTurnSeat).toBe(1);
+  });
+});
+
+// =====================================================================
+// 6b. Vampire copies ALL effects (rulebook p. 11 + AMIGO's FAQ of 2026-03-19)
+// =====================================================================
+
+describe('Vampire copies every effect of a flipped special', () => {
+  /** Seat 0 leads blue 5, seat 1 plays the Vampire, seat 2 blue 9; one more card each. */
+  function withFlipped(special: SpecialType, decision?: PlayDecision, bids = [0, 0, 0]): GameState {
+    let s = trickState({
+      hands: [
+        [num('blue', 5), num('red', 2)],
+        [sp('vampire'), num('red', 3)],
+        [num('blue', 9), num('red', 4)],
+      ],
+      trumpCard: sp(special),
+      trumpSuit: null,
+      specials: ['vampire'],
+    });
+    s.players.forEach((p, i) => (p.bid = bids[i]!));
+    s = play(s, 'n-blue-5');
+    s = play(s, 'special-vampire', decision);
+    return play(s, 'n-blue-9');
+  }
+
+  it('Bomb: nobody wins the trick, the would-be winner leads', () => {
+    const s = withFlipped('bomb');
+    expect(s.players.map((p) => p.tricksWon)).toEqual([0, 0, 0]);
+    expect(s.round!.lastTrick!.winnerSeat).toBeNull();
+    expect(s.currentTurnSeat).toBe(2);
+  });
+
+  it('Cloud: worth 9¾ in the announced colour, and the winner changes their bid', () => {
+    let s = withFlipped('cloud', { type: 'announceSuit', suit: 'blue' });
+    expect(s.decisions).toEqual({ 1: { kind: 'cloudAdjust', seat: 1 } }); // 9¾ beats the 9
+    s = ok(applyResolve(s, 1, { delta: 1 }));
+    expect(playerAt(s, 1)).toMatchObject({ bid: 1, tricksWon: 1 });
+  });
+
+  it('Juggler: everybody passes a card', () => {
+    const s = withFlipped('juggler', { type: 'announceSuit', suit: 'red' });
+    expect(awaitingDecisionSeats(s)).toEqual([0, 1, 2]);
+    expect(s.decisions[0]!.kind).toBe('jugglerPass');
+  });
+
+  it("Witch: the Vampire's player swaps, but can't take the Vampire itself", () => {
+    let s = withFlipped('witch');
+    expect(s.decisions).toEqual({
+      1: { kind: 'witchSwap', seat: 1, trickCardIds: ['n-blue-5', 'n-blue-9'] },
+    });
+    s = ok(applyResolve(s, 1, { takeId: 'n-blue-9', giveId: 'n-red-3' }));
+    expect(playerAt(s, 1)!.hand.map((c) => c.id)).toEqual(['n-blue-9']);
+    expect(playerAt(s, 2)!.tricksWon).toBe(1);
+  });
+
+  it('Shapeshifter: the player says Wizard or Jester', () => {
+    const wizard = withFlipped('shapeshifter', { type: 'shapeshifter', as: 'wizard' });
+    expect(playerAt(wizard, 1)!.tricksWon).toBe(1);
+    const jester = withFlipped('shapeshifter', { type: 'shapeshifter', as: 'jester' });
+    expect(playerAt(jester, 2)!.tricksWon).toBe(1);
+  });
+
+  it('Fairy: beats the Dragon', () => {
+    let s = trickState({
+      hands: [[sp('dragon')], [sp('vampire')], [wiz(0)]],
+      trumpCard: sp('fairy'),
+    });
+    s = play(play(play(s, 'special-dragon'), 'special-vampire'), 'wizard-0');
+    expect(playerAt(s, 1)!.tricksWon).toBe(1);
+  });
+
+  it('is refused without the declaration the copied card needs', () => {
+    const s = trickState({
+      hands: [[sp('vampire')], [num('red', 1)], [num('red', 2)]],
+      trumpCard: sp('cloud'),
+    });
+    expect(applyPlay(s, 0, 'special-vampire')).toMatchObject({ ok: false });
+  });
+
+  it('led as a copied Cloud, the announced colour must be followed', () => {
+    let s = trickState({
+      hands: [[sp('vampire')], [num('red', 1), num('green', 1)], [num('red', 2)]],
+      trumpCard: sp('cloud'),
+    });
+    s = play(s, 'special-vampire', { type: 'announceSuit', suit: 'green' });
+    expect(playableCards(s, 1)).toEqual([{ cardId: 'n-green-1', choice: null }]);
+  });
+
+  it('Werewolf then a fresh Cloud: choose trump, then the colour, then the trick goes on', () => {
+    let s = trickState({
+      hands: [
+        [sp('vampire'), num('red', 1)],
+        [num('blue', 2), num('blue', 3)],
+        [num('green', 2), num('green', 3)],
+      ],
+      trumpCard: sp('werewolf'),
+      trumpSuit: 'red',
+      pile: [sp('cloud')],
+    });
+    s = play(s, 'special-vampire');
+    expect(s.decisions).toEqual({ 0: { kind: 'chooseTrump', seat: 0 } });
+    s = ok(applyResolve(s, 0, { suit: 'yellow' }));
+    expect(s.decisions).toEqual({ 0: { kind: 'copyChoice', seat: 0, choice: 'suit' } });
+    expect(applyResolve(s, 0, { as: 'wizard' })).toMatchObject({ ok: false });
+    s = ok(applyResolve(s, 0, { suit: 'green' }));
+    expect(s.round!.trumpSuit).toBe('yellow');
+    expect(s.phase).toBe('trick');
+    expect(s.currentTurnSeat).toBe(1);
+    s = play(play(s, 'n-blue-2'), 'n-green-3');
+    expect(s.decisions).toEqual({ 0: { kind: 'cloudAdjust', seat: 0 } }); // green 9¾ wins
+  });
+
+  it('Werewolf then a fresh Shapeshifter as the last card: the trick resolves after the choice', () => {
+    let s = trickState({
+      hands: [[num('blue', 2)], [num('blue', 3)], [sp('vampire')]],
+      trumpCard: sp('werewolf'),
+      pile: [sp('shapeshifter')],
+    });
+    s = play(play(play(s, 'n-blue-2'), 'n-blue-3'), 'special-vampire');
+    s = ok(applyResolve(s, 2, { suit: 'red' }));
+    s = ok(applyResolve(s, 2, { as: 'wizard' }));
+    expect(s.phase).toBe('roundEnd');
+    expect(playerAt(s, 2)!.tricksWon).toBe(1);
+  });
+});
+
+// =====================================================================
+// 6c. What the table shows and what you may play
+// =====================================================================
+
+describe('finished trick after a Witch swap', () => {
+  it('shows the cards as played, with the swap next to them', () => {
+    let s = trickState({
+      hands: [
+        [num('blue', 13), num('red', 2)],
+        [sp('witch'), num('red', 3)],
+        [num('blue', 9), num('red', 4)],
+      ],
+      trumpSuit: 'green',
+      trumpCard: num('green', 1),
+    });
+    s = play(play(play(s, 'n-blue-13'), 'special-witch'), 'n-blue-9');
+    s = ok(applyResolve(s, 1, { takeId: 'n-blue-13', giveId: 'n-red-3' }));
+    const shown = s.round!.lastTrick!;
+    expect(shown.winnerSeat).toBe(0);
+    expect(shown.plays.map((p) => p.card.id)).toEqual(['n-blue-13', 'special-witch', 'n-blue-9']);
+    expect(shown.swap).toEqual({ seat: 1, taken: num('blue', 13), given: num('red', 3) });
+  });
+
+  it('has no swap in an ordinary trick', () => {
+    let s = trickState({ hands: [[num('red', 1)], [num('red', 2)], [num('red', 3)]] });
+    s = play(play(play(s, 'n-red-1'), 'n-red-2'), 'n-red-3');
+    expect(s.round!.lastTrick!.swap).toBeNull();
+  });
+});
+
+describe('playable cards', () => {
+  const lead = (card: Card, decision?: PlayDecision) => {
+    const s = trickState({
+      hands: [[card], [num('blue', 5)], [num('blue', 2), num('red', 2), sp('cloud')]],
+    });
+    return play(play(s, card.id, decision), 'n-blue-5');
+  };
+  const ids = (s: GameState) => playableCards(s, 2).map((p) => p.cardId);
+
+  it('after a Dragon lead everything is allowed, even with a number after it', () => {
+    expect(ids(lead(sp('dragon')))).toEqual(['n-blue-2', 'n-red-2', 'special-cloud']);
+  });
+  it('after a Juggler lead its announced colour counts', () => {
+    const s = lead(sp('juggler'), { type: 'announceSuit', suit: 'red' });
+    expect(ids(s)).toEqual(['n-red-2', 'special-cloud']);
+  });
+  it('says what a card needs declared, and is empty when it is not your turn', () => {
+    const s = lead(sp('dragon'));
+    expect(playableCards(s, 2).at(-1)).toEqual({ cardId: 'special-cloud', choice: 'suit' });
+    expect(playableCards(s, 0)).toEqual([]);
   });
 });
 

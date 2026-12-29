@@ -264,10 +264,11 @@ export type PendingDecision =
   | { kind: 'werewolfSwap'; seat: number }                // holder must swap + choose trump pre-bid
   | { kind: 'cloudAdjust'; seat: number }                 // trick winner adjusts bid ±1
   | { kind: 'witchSwap'; seat: number; trickCardIds: string[] } // choose card to take + give
-  | { kind: 'jugglerPass'; seat: number };                // each player picks one hand card to pass
+  | { kind: 'jugglerPass'; seat: number }                 // each player picks one hand card to pass
+  | { kind: 'copyChoice'; seat: number; choice: PlayChoice }; // Vampire declares for a freshly flipped card (§27)
 ```
 
-- `chooseTrump`, `werewolfSwap`, `cloudAdjust`, `witchSwap` are **single-owner** (exactly one is outstanding at a time, for the named seat).
+- `chooseTrump`, `werewolfSwap`, `cloudAdjust`, `witchSwap`, `copyChoice` are **single-owner** (exactly one is outstanding at a time, for the named seat).
 - `jugglerPass` is **collective**: one is raised per participating seat simultaneously; the pass executes only once **all** participants have submitted.
 - Resolution intents from the client (see events) carry the matching payload (chosen suit; chosen ±1; take-id + give-id; card-id to pass).
 
@@ -288,7 +289,7 @@ Name the events as constants and define payloads. **Client → Server:**
 | `game:play` | `{ cardId, decision: PlayDecision }` | current player only; must be legal |
 | `game:resolve` | `{ suit }` \| `{ delta: 1 \| -1 }` \| `{ takeId, giveId }` \| `{ cardId }` | only a seat with that outstanding decision; shape matches the decision kind (`cardId` = the Juggler pass) |
 | `host:removePlayer` | `{ seat }` | host only; lobby frees the seat, mid-game continues if 3+ remain else ends the game (§7.6) |
-| `game:playAgain` | `{}` | host only; returns the room to lobby, scores reset |
+| `game:playAgain` | `{}` | host only; returns the room to lobby without players who left, scores reset |
 
 *(Round advance is automatic — there is no client event for it; see §7.1 step 6.)*
 
@@ -332,6 +333,9 @@ export interface CardBehavior {
   // Called when this special card is the FIRST card led in a trick.
   leadConstraint(play: TrickPlay): LeadConstraint;
 
+  // What must be declared when playing it: 'suit', 'wizardOrJester' or nothing.
+  playChoice?(ctx: EngineCtx): PlayChoice | null;
+
   // Pre-bid mandatory step (Werewolf only). Most return undefined.
   preBid?(ctx: EngineCtx): PendingDecision | void;
 
@@ -340,7 +344,8 @@ export interface CardBehavior {
   rankContribution?(play: TrickPlay, ctx: EngineCtx): RankInfo;
 
   // Ordered post-resolution hooks. Stage is one of ResolveStage, applied in §7.2 order.
-  onStage?(stage: ResolveStage, ctx: EngineCtx): StageResult; // may raise pending decision(s)
+  // `play` is this card's own play; a Vampire hands its own play to the card it copies.
+  onStage?(stage: ResolveStage, ctx: EngineCtx, play: TrickPlay): StageResult; // may raise pending decision(s)
 
   // Play-time identity resolution (Vampire copies the round's trump card).
   onPlayResolveIdentity?(ctx: EngineCtx): void;
@@ -498,7 +503,7 @@ Each phase lists its **goal**, **deliverables**, and a **runnable acceptance gat
 - **Departures (leave / host-removal) — see §7.6:** in the **lobby**, the seat is freed. **Mid-game with 3+ active remaining**, the game continues short-handed: the in-progress round is voided and the same round number re-dealt to the remaining players; total rounds preserved; turn order and start marker skip departed seats; the departed player is marked `inPlay:false`, kept in scoreboard history, and cannot win. **Mid-game dropping below 3 active**, the game ends with standings.
 - **Pause semantics:** pause **only** when the game is waiting on a disconnected seat — its turn, or it owes any outstanding decision (single-owner or a collective `jugglerPass`). Off-turn disconnects do not pause play.
 - **State catch-up:** on rejoin, push the full current `ClientGameState` (and re-emit the owned `decision:prompt` if any). The client renders authoritative state; it does not replay missed deltas.
-- **Host migration:** if the host disconnects, the host role moves to the next connected active seat by order; surface who the host is in the lobby/game.
+- **Host migration:** if the host disconnects, the next connected active seat stands in, and the room's owner is host again on return. With nobody connected the role waits for the owner; leaving for good passes it on (§27). Surface who the host is in the lobby/game.
 - **Mid-game joins:** new players cannot join a game in progress (`room:join` rejected once past lobby); only `room:rejoin` for an existing seat works mid-game.
 - **Socket.IO reconnection** handles transport-level drops; the app-level `room:rejoin` handles seat restoration on top of it. Both must work together (e.g. a phone backgrounded for a minute, then resumed).
 
@@ -766,3 +771,12 @@ Supersedes the visual style of §13/§14 (fonts, card faces, colours, centred PC
 - **Two looks × two brightness levels.** `data-look` (`bookplate` | `runestone`) and `data-theme` (`dark` | `light`) on `:root`; the player's own choice (`ThemeLook` in shared, stored on the device). Never sent to the server.
 - **Witch.** Step 1: tap a card in the trick on the table; step 2: tap a card in the hand. Same `witchSwap` intent as before.
 - **PC.** Start, lobby and game over use two pages / panels instead of a centred phone column.
+
+## 27. Fixes v0.4.1
+
+- **Host = owner or stand-in.** `RoomPlayer.isOwner` marks who made the room. `Room.migrateHost()` runs on every join, drop, return and departure: the owner is host whenever connected, otherwise the current host, otherwise the first connected active human. Exactly one active player is host at any time. When the owner leaves or is removed, the next host becomes the owner.
+- **One seat per socket.** `room:create`, `room:join` and `room:rejoin` first release the seat the socket already holds (lobby: freed; running game: reserved, as with a lost connection). A repeated create while alone in an unstarted room, or a repeated join of the same room, returns the existing seat. Actions are refused when the socket no longer holds its seat. The client queues only the last create/join made while offline, and sends it instead of the `room:rejoin` of an old session.
+- **Vampire.** Delegates `identity`, `leadConstraint`, `playChoice` and the resolve stages to the behavior of the round's trump card. If a fresh flip (copying the Werewolf) needs a declaration, the trick pauses for `chooseTrump` and then `copyChoice`, resolved with `{ suit }` or `{ as }`.
+- **Playable cards.** `ClientGameState.playable: { cardId, choice }[]` lists what you may play now and what to declare with it; empty when it isn't your turn. The client has no legality rules of its own.
+- **Finished trick.** `CompletedTrick.plays` is the trick as played, before a Witch swap; `swap: { seat, taken, given } | null` tells what changed. The phone table keeps room free for that extra line.
+- **Declarations are visible.** A played card carries a small label with its announced colour (sign, plus name when there is room) or Wizard / Jester.

@@ -39,6 +39,8 @@ export interface RoomPlayer {
   token: string | null;
   socketId: string | null;
   isHost: boolean;
+  /** Made the room (or took it over for good): is host again whenever they're back. */
+  isOwner: boolean;
   isBot: boolean;
   connected: boolean;
 }
@@ -123,12 +125,14 @@ export class Room {
       name,
       token: null,
       socketId: opts.socketId ?? null,
-      isHost: this.players.length === 0,
+      isHost: false, // see migrateHost
+      isOwner: false,
       isBot: opts.isBot ?? false,
       connected: true,
     };
     this.players.push(player);
     this.players.sort((a, b) => a.seat - b.seat);
+    this.migrateHost(); // the only one here stands in for a host who is away
     return player;
   }
 
@@ -242,8 +246,11 @@ export class Room {
     return this.commit(() => applyResolve(this.requireGame(), seat, payload));
   }
 
+  /** Back to the lobby with everyone who is still in the game. Players who left or
+   *  were removed give up their seat (they can join again with the room code). */
   playAgain(seat: number): RoomResult {
     if (this.playerBySeat(seat)?.isHost !== true) return fail(ErrorCodes.notHost, 'host only');
+    this.players = this.players.filter((p) => this.isActiveSeat(p.seat));
     this.clearTimer();
     this.endHold();
     this.lastSeenTrickSeq = 0;
@@ -372,6 +379,7 @@ export class Room {
     if (!p) return;
     p.connected = true;
     p.socketId = socketId;
+    this.migrateHost(); // the owner gets the role back; a room without a host gets one
     this.recomputePause();
   }
 
@@ -403,15 +411,24 @@ export class Room {
     return this.leave(targetSeat);
   }
 
-  /** Move host to the next connected active seat when the current host is gone. */
+  /**
+   * Settle who is host. The owner is, whenever they are here; while they are away
+   * someone who is here stands in. With everyone away (phones locked, the link
+   * being shared) the role waits for the owner instead of vanishing. If the owner
+   * leaves for good, the next host becomes the owner.
+   */
   private migrateHost(): void {
-    const hostOk = this.players.some((p) => p.isHost && p.connected && this.isActiveSeat(p.seat));
-    if (hostOk) return;
-    for (const p of this.players) p.isHost = false;
-    const candidate = this.players
-      .filter((p) => p.connected && this.isActiveSeat(p.seat) && !p.isBot)
-      .sort((a, b) => a.seat - b.seat)[0];
-    if (candidate) candidate.isHost = true;
+    const active = this.players.filter((p) => this.isActiveSeat(p.seat));
+    const humans = active.filter((p) => !p.isBot);
+    const pool = humans.length > 0 ? humans : active; // bots only: debug games
+    const owner = pool.find((p) => p.isOwner);
+    const current = pool.find((p) => p.isHost);
+    const here = [owner, current, ...pool].find((p) => p?.connected);
+    const host = here ?? owner ?? current ?? pool[0];
+    for (const p of this.players) {
+      p.isHost = p === host;
+      p.isOwner = p === (owner ?? host);
+    }
   }
 
   /** Pause only while the game is waiting on a DISCONNECTED seat (its turn or a decision it owes). */

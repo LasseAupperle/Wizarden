@@ -4,6 +4,7 @@
 
 import type {
   Card,
+  CompletedTrick,
   GameMode,
   PendingDecision,
   Phase,
@@ -12,6 +13,7 @@ import type {
   SpecialType,
   Suit,
   TrickPlay,
+  WitchSwap,
 } from '@wizarden/shared';
 
 export interface EnginePlayer {
@@ -33,6 +35,8 @@ export interface TrickResolution {
   voided: boolean; // a Bomb voided the trick
   stageIndex: number; // next ResolveStage to process
   jugglerPasses: Record<number, string>; // seat -> chosen card id (collective)
+  playsAsPlayed: TrickPlay[]; // the trick before a Witch swap (what the table shows)
+  swap: WitchSwap | null; // the Witch swap done in this trick
 }
 
 export interface RoundState {
@@ -45,12 +49,12 @@ export interface RoundState {
   leadSeat: number; // seat that leads the current trick
   currentTrick: TrickPlay[];
   resolution?: TrickResolution; // present only while a completed trick is resolving
-  // Set when a Vampire's fresh-flip (copying the Werewolf) reveals a Wizard/
-  // chooseTrump card mid-play: the trick resumes after that trump choice.
-  resumeTrickAfterTrump?: boolean;
+  // Set while a Vampire's fresh flip (copying the Werewolf) needs a choice mid-play
+  // (trump colour and/or what the copied card declares): the trick then resumes.
+  resumeTrick?: boolean;
   /** The most recently finished trick of this round (for display). `seq` is
    *  unique across the whole game so the server can detect a new one. */
-  lastTrick?: { seq: number; plays: TrickPlay[]; winnerSeat: number | null };
+  lastTrick?: CompletedTrick & { seq: number };
 }
 
 export interface GameState {

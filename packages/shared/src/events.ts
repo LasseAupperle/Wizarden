@@ -121,7 +121,8 @@ export type GameResolvePayload =
   | { suit: Suit | null } // werewolfSwap allows declaring "no trump" (null)
   | { delta: 1 | -1 } // cloudAdjust
   | { takeId: string; giveId: string } // witchSwap
-  | { cardId: string }; // jugglerPass
+  | { cardId: string } // jugglerPass
+  | { as: 'wizard' | 'jester' }; // copyChoice (a colour is sent as { suit })
 
 export interface HostRemovePlayerPayload {
   seat: number;

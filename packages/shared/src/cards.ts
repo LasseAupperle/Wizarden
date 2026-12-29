@@ -43,6 +43,10 @@ export type PlayDecision =
   | { type: 'shapeshifter'; as: 'wizard' | 'jester' }
   | { type: 'announceSuit'; suit: Suit }; // juggler & cloud announce a suit
 
+/** What a player has to declare for a card: Wizard or Jester (Shapeshifter), or a
+ *  colour (Juggler, Cloud). A Vampire asks for whatever the copied card asks. */
+export type PlayChoice = 'wizardOrJester' | 'suit';
+
 // ---- trivial type guards (pure, no game logic) ----
 
 export const isNumberCard = (c: Card): c is NumberCard => c.kind === 'number';

@@ -18,13 +18,14 @@ export function player(seat: number, over: Partial<PlayerPublic> = {}): PlayerPu
 
 /** A minimal ClientGameState for component tests; override what each test needs. */
 export function makeState(over: Partial<ClientGameState> = {}): ClientGameState {
-  return {
+  const state: ClientGameState = {
     roomCode: 'TEST',
     phase: 'bidding',
     gameMode: 'full',
     players: [player(0, { name: 'You' }), player(1, { name: 'Bob' }), player(2, { name: 'Cara' })],
     yourSeat: 0,
     yourHand: [{ kind: 'number', id: 'n-red-5', suit: 'red', value: 5 }],
+    playable: [],
     roundNumber: 1,
     totalRounds: 20,
     startMarkerSeat: 0,
@@ -43,4 +44,9 @@ export function makeState(over: Partial<ClientGameState> = {}): ClientGameState 
     gameOver: null,
     ...over,
   };
+  // like the server: on your turn, say which cards you may play (here: all of them)
+  if (!over.playable && state.phase === 'trick' && state.currentTurnSeat === state.yourSeat) {
+    state.playable = state.yourHand.map((c) => ({ cardId: c.id, choice: null }));
+  }
+  return state;
 }

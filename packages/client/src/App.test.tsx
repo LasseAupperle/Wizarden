@@ -11,6 +11,7 @@ function stateWith(phase: ClientGameState['phase']): ClientGameState {
     players: [],
     yourSeat: 0,
     yourHand: [],
+    playable: [],
     roundNumber: 0,
     totalRounds: 0,
     gameMode: 'full',

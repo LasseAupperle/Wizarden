@@ -1,5 +1,11 @@
 import type { ReactNode } from 'react';
-import { SUITS, type Card, type ClientGameState, type Suit } from '@wizarden/shared';
+import {
+  SUITS,
+  type Card,
+  type ClientGameState,
+  type PlayChoice,
+  type Suit,
+} from '@wizarden/shared';
 import { Hourglass } from 'lucide-react';
 import { Button } from '../ui/Button.js';
 import { CardView } from '../CardView.js';
@@ -28,6 +34,26 @@ function SuitRow({ onPick }: { onPick: (s: Suit) => void }) {
             <SuitSign suit={s} size={24} />
           </span>
           {suitName(t, s)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Play the card as a Wizard or as a Jester. */
+function WizardOrJester({ onPick }: { onPick: (as: 'wizard' | 'jester') => void }) {
+  const t = useT();
+  return (
+    <div className="flex gap-2">
+      {(['wizard', 'jester'] as const).map((as) => (
+        <button
+          key={as}
+          type="button"
+          onClick={() => onPick(as)}
+          className="lift flex min-w-0 flex-1 items-center justify-center gap-2.5 rounded-ui p-[7px] text-xl font-bold transition active:scale-95 wide:pr-5"
+        >
+          <CardView card={{ kind: as, id: `as-${as}` }} size="sm" decorative />
+          {t(as === 'wizard' ? 'card_wizard' : 'card_jester')}
         </button>
       ))}
     </div>
@@ -84,8 +110,9 @@ function Step({ on, children }: { on: boolean; children: ReactNode }) {
 
 interface Props {
   game: ClientGameState;
-  /** A Shapeshifter / Juggler / Cloud you're about to play (needs a choice first). */
-  announceCard: Card | null;
+  /** A card you're about to play that needs a choice first (Shapeshifter, Juggler,
+   *  Cloud, or a Vampire copying one of them). */
+  announce: { card: Card; choice: PlayChoice } | null;
   onCancelAnnounce: () => void;
   witchTake: string | null;
   setWitchTake: (id: string | null) => void;
@@ -93,8 +120,8 @@ interface Props {
 }
 
 /** Is there something for you to choose (besides a bid)? */
-export const hasChoice = (game: ClientGameState, announceCard: Card | null): boolean =>
-  announceCard?.kind === 'special' || !!game.pendingDecision;
+export const hasChoice = (game: ClientGameState, announce: Props['announce']): boolean =>
+  !!announce || !!game.pendingDecision;
 
 /**
  * Everything that asks you to choose, shown INLINE above your hand (never an
@@ -104,7 +131,7 @@ export const hasChoice = (game: ClientGameState, announceCard: Card | null): boo
  */
 export function ActionPanel({
   game,
-  announceCard,
+  announce,
   onCancelAnnounce,
   witchTake,
   setWitchTake,
@@ -114,43 +141,37 @@ export function ActionPanel({
   const decision = game.pendingDecision;
   const you = game.players.find((p) => p.seat === game.yourSeat);
 
-  if (announceCard && announceCard.kind === 'special') {
+  /** "Choose a colour…", and for a Vampire which card it is copying. */
+  const askFor = (choice: PlayChoice, vampire: boolean) => {
+    const ask = t(choice === 'suit' ? 'announceSuit' : 'playAs');
+    return vampire && game.trumpCard
+      ? `${t('vampireCopies', { name: cardName(t, game.trumpCard) })} ${ask}`
+      : ask;
+  };
+
+  if (announce) {
+    const { card, choice } = announce;
     const play = (d: Parameters<typeof intents.play>[1]) => {
       playPlaceCard();
-      intents.play(announceCard.id, d);
+      intents.play(card.id, d);
       onCancelAnnounce();
     };
-    const cancel = (
-      <div className="-mb-2 mt-0.5 flex justify-center wide:m-0">
-        <Button variant="link" onClick={onCancelAnnounce}>
-          {t('cancel')}
-        </Button>
-      </div>
-    );
-    if (announceCard.special === 'shapeshifter') {
-      return (
-        <Panel compact={compact} title={cardName(t, announceCard)} text={t('playAs')}>
-          <div className="flex gap-2">
-            {(['wizard', 'jester'] as const).map((as) => (
-              <button
-                key={as}
-                type="button"
-                onClick={() => play({ type: 'shapeshifter', as })}
-                className="lift flex min-w-0 flex-1 items-center justify-center gap-2.5 rounded-ui p-[7px] text-xl font-bold transition active:scale-95 wide:pr-5"
-              >
-                <CardView card={{ kind: as, id: `as-${as}` }} size="sm" decorative />
-                {t(as === 'wizard' ? 'card_wizard' : 'card_jester')}
-              </button>
-            ))}
-          </div>
-          {cancel}
-        </Panel>
-      );
-    }
     return (
-      <Panel compact={compact} title={cardName(t, announceCard)} text={t('announceSuit')}>
-        <SuitRow onPick={(suit) => play({ type: 'announceSuit', suit })} />
-        {cancel}
+      <Panel
+        compact={compact}
+        title={cardName(t, card)}
+        text={askFor(choice, card.kind === 'special' && card.special === 'vampire')}
+      >
+        {choice === 'suit' ? (
+          <SuitRow onPick={(suit) => play({ type: 'announceSuit', suit })} />
+        ) : (
+          <WizardOrJester onPick={(as) => play({ type: 'shapeshifter', as })} />
+        )}
+        <div className="-mb-2 mt-0.5 flex justify-center wide:m-0">
+          <Button variant="link" onClick={onCancelAnnounce}>
+            {t('cancel')}
+          </Button>
+        </div>
       </Panel>
     );
   }
@@ -160,6 +181,18 @@ export function ActionPanel({
     return (
       <Panel compact={compact} title={t('yourDecision')} text={t('chooseTrump')}>
         <SuitRow onPick={(suit) => intents.resolve({ suit })} />
+      </Panel>
+    );
+  }
+  if (decision.kind === 'copyChoice') {
+    // your Vampire is on the table and just copied a card that needs a choice
+    return (
+      <Panel compact={compact} title={t('sp_vampire')} text={askFor(decision.choice, true)}>
+        {decision.choice === 'suit' ? (
+          <SuitRow onPick={(suit) => intents.resolve({ suit })} />
+        ) : (
+          <WizardOrJester onPick={(as) => intents.resolve({ as })} />
+        )}
       </Panel>
     );
   }

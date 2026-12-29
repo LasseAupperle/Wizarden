@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ROUND_SUMMARY_MS, type Card, type ClientGameState } from '@wizarden/shared';
+import {
+  ROUND_SUMMARY_MS,
+  type Card,
+  type ClientGameState,
+  type PlayChoice,
+} from '@wizarden/shared';
 import { ChartColumn } from 'lucide-react';
 import { AppMenu } from '../components/AppMenu.js';
 import { ConnectionBanner } from '../components/ConnectionBanner.js';
@@ -20,13 +25,7 @@ import {
   useIsWide,
   useShortScreen,
 } from '../components/game/useMedia.js';
-import {
-  bidsSoFar,
-  isPlayable,
-  nameOf,
-  playOrderFromYou,
-  sortHand,
-} from '../components/game/helpers.js';
+import { bidsSoFar, nameOf, playOrderFromYou, sortHand } from '../components/game/helpers.js';
 import { intents } from '../net/socket.js';
 import { playPlaceCard } from '../sound/placeCard.js';
 import { useLook } from '../lib/art.js';
@@ -38,11 +37,6 @@ const MANY_CARDS = 7;
 /** What tapping a hand card does right now. */
 type HandMode = 'play' | 'pass' | 'give' | 'none';
 
-/** Specials that need a choice (Wizard/Jester, or a colour) before they're played. */
-const needsAnnounce = (c: Card) =>
-  c.kind === 'special' &&
-  (c.special === 'shapeshifter' || c.special === 'juggler' || c.special === 'cloud');
-
 export function Game({ game }: { game: ClientGameState }) {
   const t = useT();
   const wide = useIsWide();
@@ -51,7 +45,8 @@ export function Game({ game }: { game: ClientGameState }) {
   const short = useShortScreen();
   const { stone } = useLook();
   const [scoreOpen, setScoreOpen] = useState(false);
-  const [announceCard, setAnnounceCard] = useState<Card | null>(null);
+  /** A card you're about to play that needs a choice first (Wizard/Jester, or a colour). */
+  const [announce, setAnnounce] = useState<{ card: Card; choice: PlayChoice } | null>(null);
   const [witchTake, setWitchTake] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [bidValue, setBidValue] = useState(0);
@@ -59,7 +54,7 @@ export function Game({ game }: { game: ClientGameState }) {
   const held = game.lastTrick;
   const decision = game.pendingDecision;
   const yourTurnToPlay =
-    game.phase === 'trick' && game.currentTurnSeat === game.yourSeat && !held && !announceCard;
+    game.phase === 'trick' && game.currentTurnSeat === game.yourSeat && !held && !announce;
   const yourTurnToBid =
     game.phase === 'bidding' && game.currentTurnSeat === game.yourSeat && !decision;
   const showSummary = game.phase === 'roundEnd' && !held && !!game.lastRoundResult;
@@ -76,10 +71,8 @@ export function Game({ game }: { game: ClientGameState }) {
 
   const enabled = useCallback(
     (card: Card) =>
-      handMode === 'play'
-        ? isPlayable(card, game.yourHand, game.currentTrick)
-        : handMode !== 'none',
-    [handMode, game.yourHand, game.currentTrick],
+      handMode === 'play' ? game.playable.some((p) => p.cardId === card.id) : handMode !== 'none',
+    [handMode, game.playable],
   );
 
   // Reset transient choices when the situation changes.
@@ -111,7 +104,8 @@ export function Game({ game }: { game: ClientGameState }) {
     (card: Card) => {
       setSelectedId(null);
       if (handMode === 'play') {
-        if (needsAnnounce(card)) return setAnnounceCard(card);
+        const choice = game.playable.find((p) => p.cardId === card.id)?.choice;
+        if (choice) return setAnnounce({ card, choice });
         playPlaceCard();
         intents.play(card.id, { type: 'none' });
       } else if (handMode === 'pass') {
@@ -121,7 +115,7 @@ export function Game({ game }: { game: ClientGameState }) {
         setWitchTake(null);
       }
     },
-    [handMode, witchTake],
+    [handMode, witchTake, game.playable],
   );
 
   /** Touch: first tap lifts the card, second tap plays it. Mouse: click plays. */
@@ -182,7 +176,7 @@ export function Game({ game }: { game: ClientGameState }) {
   }, [yourTurnToBid, bidValue, game.roundNumber, handMode, hand, enabled, selectedId, perform]);
 
   // Screen-reader announcements (§19).
-  const announce = useMemo(() => {
+  const spoken = useMemo(() => {
     if (game.paused) return `${t('pausedFor')} ${game.pausedForName ?? ''}`;
     if (held) {
       return held.winnerSeat == null
@@ -198,7 +192,7 @@ export function Game({ game }: { game: ClientGameState }) {
     return '';
   }, [game, held, decision, yourTurnToBid, yourTurnToPlay, showSummary, t]);
 
-  const choosing = yourTurnToBid || hasChoice(game, announceCard);
+  const choosing = yourTurnToBid || hasChoice(game, announce);
   const panel = yourTurnToBid
     ? (compact: boolean) => (
         <BidPicker
@@ -215,8 +209,8 @@ export function Game({ game }: { game: ClientGameState }) {
           <ActionPanel
             compact={compact}
             game={game}
-            announceCard={announceCard}
-            onCancelAnnounce={() => setAnnounceCard(null)}
+            announce={announce}
+            onCancelAnnounce={() => setAnnounce(null)}
             witchTake={witchTake}
             setWitchTake={setWitchTake}
           />
@@ -236,14 +230,14 @@ export function Game({ game }: { game: ClientGameState }) {
       cardW={wide ? handW : hand.length > MANY_CARDS ? Math.min(66, handW - 12) : handW}
       enabled={enabled}
       interactive={handMode !== 'none'}
-      selectedId={announceCard?.id ?? selectedId}
+      selectedId={announce?.card.id ?? selectedId}
       onActivate={activate}
       maxRows={2}
     />
   );
   const status = (
     <div className="sr-only" role="status" aria-live="polite">
-      {announce}
+      {spoken}
     </div>
   );
   const roundLabel = t('roundOf', { n: game.roundNumber, total: game.totalRounds });

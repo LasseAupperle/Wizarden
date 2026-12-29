@@ -15,7 +15,7 @@ import {
   type ServerToClientEvents,
 } from '@wizarden/shared';
 import type { RoomManager } from '../rooms/roomManager.js';
-import type { Room } from '../rooms/room.js';
+import type { Room, RoomPlayer } from '../rooms/room.js';
 import type { SessionStore } from '../rooms/sessions.js';
 import type { LeaderboardStore } from '../rooms/leaderboard.js';
 import type { ResolvePayload } from '../engine/game.js';
@@ -82,7 +82,57 @@ export function registerSocketHandlers(io: Io, socket: Sock, deps: HandlerDeps):
       return emitError(socket, ErrorCodes.badRequest, 'not in a room');
     const room = roomManager.get(ctx.roomCode);
     if (!room) return emitError(socket, ErrorCodes.roomClosed, 'room no longer exists');
+    // Seats are reused: someone who was removed must not act for whoever took theirs.
+    if (!ownSeat()) return emitError(socket, ErrorCodes.removedFromGame, 'no longer in that game');
     fn(room, ctx.seat);
+  };
+
+  // ---- one seat per connection ----
+
+  /** The seat this socket really holds (not one a newer tab took over). */
+  const ownSeat = (): { room: Room; player: RoomPlayer } | null => {
+    const ctx = socket.data as SocketCtx;
+    if (!ctx?.roomCode || ctx.seat === undefined) return null;
+    const room = roomManager.get(ctx.roomCode);
+    const player = room?.playerBySeat(ctx.seat);
+    return room && player && player.socketId === socket.id ? { room, player } : null;
+  };
+
+  /** Bind this socket to a seat and tell the client. */
+  const enterRoom = (
+    event: typeof ServerEvents.roomCreated | typeof ServerEvents.roomJoined,
+    room: Room,
+    player: RoomPlayer,
+    token: string,
+  ): void => {
+    bindRoom(room);
+    socket.data = { roomCode: room.code, seat: player.seat } satisfies SocketCtx;
+    socket.join(room.code);
+    socket.emit(event, { code: room.code, token, state: projectFor(room, player.seat) });
+  };
+
+  /** The connection is gone, but the seat stays reserved (pause if it's awaited). */
+  const dropSeat = (room: Room, player: RoomPlayer): void => {
+    room.markDisconnected(player.seat);
+    io.to(room.code).emit(ServerEvents.peerDisconnected, { seat: player.seat, name: player.name });
+    roomManager.reapIfAbandoned(room);
+    broadcastRoom(io, room);
+  };
+
+  /**
+   * Give up the current seat before taking another one. Without this a double tap
+   * on "Create room" leaves a room behind whose player looks connected for ever
+   * (and which keeps the server awake). A lobby seat is freed; a seat in a running
+   * game stays reserved, as with a lost connection.
+   */
+  const releaseSeat = (): void => {
+    const own = ownSeat();
+    const { roomCode } = socket.data as SocketCtx;
+    if (roomCode) socket.leave(roomCode);
+    socket.data = {} satisfies SocketCtx;
+    if (!own) return;
+    if (own.room.started) dropSeat(own.room, own.player);
+    else departSeat(own.room, own.player.seat);
   };
 
   // ---- lobby / membership ----
@@ -92,18 +142,17 @@ export function registerSocketHandlers(io: Io, socket: Sock, deps: HandlerDeps):
     const { name } = parse.roomCreate(raw);
     const clean = cleanName(name);
     if (!clean) return emitError(socket, ErrorCodes.nameInvalid, 'please enter a name');
+    const own = ownSeat();
+    if (own?.player.token && !own.room.started && own.room.players.length === 1) {
+      // Tapped twice: keep the room they just made (nobody else is in it yet).
+      own.player.name = clean;
+      return enterRoom(ServerEvents.roomCreated, own.room, own.player, own.player.token);
+    }
+    releaseSeat();
     const room = roomManager.createRoom();
-    bindRoom(room);
     const player = room.addPlayer(clean, { socketId: socket.id });
-    const session = sessions.create(room.code, player.seat);
-    player.token = session.token;
-    socket.data = { roomCode: room.code, seat: player.seat } satisfies SocketCtx;
-    socket.join(room.code);
-    socket.emit(ServerEvents.roomCreated, {
-      code: room.code,
-      token: session.token,
-      state: projectFor(room, player.seat),
-    });
+    player.token = sessions.create(room.code, player.seat).token;
+    enterRoom(ServerEvents.roomCreated, room, player, player.token);
   });
 
   on(ClientEvents.roomJoin, (raw) => {
@@ -112,20 +161,18 @@ export function registerSocketHandlers(io: Io, socket: Sock, deps: HandlerDeps):
     if (!clean) return emitError(socket, ErrorCodes.nameInvalid, 'please enter a name');
     const room = roomManager.get(code);
     if (!room) return emitError(socket, ErrorCodes.roomNotFound, 'room not found');
+    const own = ownSeat();
+    if (own?.room === room && own.player.token) {
+      // Tapped again: they are already in, don't seat them twice.
+      return enterRoom(ServerEvents.roomJoined, room, own.player, own.player.token);
+    }
     if (room.started) return emitError(socket, ErrorCodes.gameInProgress, 'game already started');
     if (room.players.length >= MAX_PLAYERS)
       return emitError(socket, ErrorCodes.roomFull, 'room is full');
-    bindRoom(room);
+    releaseSeat();
     const player = room.addPlayer(clean, { socketId: socket.id });
-    const session = sessions.create(room.code, player.seat);
-    player.token = session.token;
-    socket.data = { roomCode: room.code, seat: player.seat } satisfies SocketCtx;
-    socket.join(room.code);
-    socket.emit(ServerEvents.roomJoined, {
-      code: room.code,
-      token: session.token,
-      state: projectFor(room, player.seat),
-    });
+    player.token = sessions.create(room.code, player.seat).token;
+    enterRoom(ServerEvents.roomJoined, room, player, player.token);
     io.to(room.code).emit(ServerEvents.peerConnected, { seat: player.seat, name: player.name });
     broadcastRoom(io, room);
   });
@@ -147,6 +194,9 @@ export function registerSocketHandlers(io: Io, socket: Sock, deps: HandlerDeps):
     const player = room.playerBySeat(session.seat);
     if (!player) return emitError(socket, ErrorCodes.removedFromGame, 'no longer in that game');
 
+    const own = ownSeat();
+    if (own && own.player !== player) releaseSeat();
+
     // Multi-tab last-connection-wins (§17): evict any older live socket on this seat.
     const old = player.socketId;
     if (old && old !== socket.id) {
@@ -158,15 +208,8 @@ export function registerSocketHandlers(io: Io, socket: Sock, deps: HandlerDeps):
       }
     }
 
-    bindRoom(room);
     room.markReconnected(player.seat, socket.id);
-    socket.data = { roomCode: room.code, seat: player.seat } satisfies SocketCtx;
-    socket.join(room.code);
-    socket.emit(ServerEvents.roomJoined, {
-      code: room.code,
-      token,
-      state: projectFor(room, player.seat),
-    });
+    enterRoom(ServerEvents.roomJoined, room, player, token);
     io.to(room.code).emit(ServerEvents.gameResumed, { seat: player.seat, name: player.name });
     broadcastRoom(io, room);
   });
@@ -292,17 +335,9 @@ export function registerSocketHandlers(io: Io, socket: Sock, deps: HandlerDeps):
   // ---- disconnect (seat retained; pause if the game was waiting on this seat) ----
 
   socket.on('disconnect', () => {
-    const ctx = socket.data as SocketCtx;
-    if (!ctx?.roomCode || ctx.seat === undefined) return;
-    const room = roomManager.get(ctx.roomCode);
-    const player = room?.playerBySeat(ctx.seat);
-    if (!room || !player) return;
     // If the seat was taken over by a newer socket (multi-tab), this stale
     // disconnect must not flip the seat to disconnected.
-    if (player.socketId && player.socketId !== socket.id) return;
-    room.markDisconnected(player.seat);
-    io.to(room.code).emit(ServerEvents.peerDisconnected, { seat: player.seat, name: player.name });
-    roomManager.reapIfAbandoned(room);
-    broadcastRoom(io, room);
+    const own = ownSeat();
+    if (own) dropSeat(own.room, own.player);
   });
 }

@@ -1,30 +1,41 @@
-// Vampire — on play, copies the round's flipped trump-determining card and all
-// its effects. If that flipped card was the Werewolf, playing the Vampire flips
-// a fresh trump card (applying from this trick to round end) and copies that.
-// Never forced to follow suit. Led => follow rules of the copied card. Flipped
-// => chooseTrump. (Copy/fresh-flip resolved in onPlay; identity reads the
-// current trump card so the copy is stable for the rest of the trick.)
+// Vampire — on play, copies the round's flipped trump-determining card and ALL
+// its effects: strength, lead rule, declaration (colour, or Wizard/Jester) and
+// what happens after the trick (Bomb, Juggler, Cloud, Witch). If that card was
+// the Werewolf, playing the Vampire flips a fresh trump card (applying from this
+// trick to round end) and copies that. Never forced to follow suit. Flipped =>
+// chooseTrump. (The fresh flip happens in onPlay; everything else reads the
+// current trump card, so the copy is stable for the rest of the trick.)
 
 import { isSpecial } from '@wizarden/shared';
 import { getBehavior } from './registry.js';
-import type { CardBehavior, Effective } from './types.js';
+import type { CardBehavior, EngineCtx } from './types.js';
 
-function copiedIdentity(ctx: Parameters<CardBehavior['identity']>[1]): Effective {
+/** The behavior being copied, or null when the flipped card is no special. */
+function copied(ctx: EngineCtx): CardBehavior | null {
   const tc = ctx.round.trumpCard;
-  if (!tc) return { kind: 'jester' }; // nothing to copy -> behaves as a Jester
-  return ctx.identityOfCard(tc);
+  if (tc?.kind !== 'special' || tc.special === 'vampire') return null; // can't copy itself
+  return getBehavior(tc.special);
 }
 
 export const vampire: CardBehavior = {
   special: 'vampire',
   onTrumpFlip: () => ({ type: 'chooseTrump' }),
-  identity: (_play, ctx) => copiedIdentity(ctx),
-  leadConstraint: (_play, ctx) => {
-    const eff = copiedIdentity(ctx);
-    if (eff.kind === 'wizard' || eff.kind === 'dragon') return { type: 'asWizard' };
-    if (eff.kind === 'suited') return { type: 'followSuit', suit: eff.suit };
-    return { type: 'asJester' };
+  playChoice: (ctx) => copied(ctx)?.playChoice?.(ctx) ?? null,
+  identity: (play, ctx) => {
+    const special = copied(ctx);
+    if (special) return special.identity(play, ctx);
+    const tc = ctx.round.trumpCard;
+    return tc ? ctx.identityOfCard(tc) : { kind: 'jester' }; // nothing to copy -> a Jester
   },
+  leadConstraint: (play, ctx) => {
+    const special = copied(ctx);
+    if (special) return special.leadConstraint(play, ctx);
+    const tc = ctx.round.trumpCard;
+    if (tc?.kind === 'number') return { type: 'followSuit', suit: tc.suit };
+    return { type: tc?.kind === 'wizard' ? 'asWizard' : 'asJester' };
+  },
+  handlesStage: (stage, ctx) => copied(ctx)?.handlesStage?.(stage, ctx) ?? false,
+  onStage: (stage, ctx, play) => copied(ctx)?.onStage?.(stage, ctx, play),
   onPlay: (ctx, play) => {
     const tc = ctx.round.trumpCard;
     if (!tc || !isSpecial(tc, 'werewolf')) return;
@@ -40,10 +51,12 @@ export const vampire: CardBehavior = {
     } else {
       // Wizard or a special: a Wizard (or any special whose flip is chooseTrump)
       // lets the Vampire's player choose the new trump colour; the round code
-      // pauses the trick on this decision and resumes it once resolved.
+      // pauses the trick on this decision and resumes it once resolved. If the
+      // copied card needs a declaration too, that is asked right after.
       const choose =
         fresh.kind === 'wizard' || getBehavior(fresh.special).onTrumpFlip().type === 'chooseTrump';
       if (choose) {
+        ctx.round.trumpSuit = null; // open until chosen
         ctx.raiseDecision({ kind: 'chooseTrump', seat: play.seat });
       } else {
         ctx.round.trumpSuit = null; // fairy/bomb/witch flipped => no trump

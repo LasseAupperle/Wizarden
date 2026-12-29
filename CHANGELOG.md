@@ -3,6 +3,30 @@
 All packages (`wizarden`, `@wizarden/shared`, `@wizarden/server`, `@wizarden/client`)
 share one version, bumped on every delivered build.
 
+## 0.4.1 — 2026-12-29
+
+Bug fixes from the quality review of 0.4.0, each with a test.
+
+- **The host stays the host.** Losing the connection (locking the phone, or
+  switching apps to share the link) no longer costs you the role: someone else
+  stands in while you are away and you get it back on return. A room can no longer
+  end up without a host. Leaving on purpose does pass the role on.
+- **Vampire copies every effect** of the flipped card, as in the rulebook: the
+  Bomb's explosion, the Juggler's pass, the Cloud's bid change, the Witch's swap,
+  and the choice of a colour or of Wizard / Jester.
+- **Witch:** the finished trick shows the cards as they were played, so the winning
+  card is really the winner. A line below says what the Witch took and gave.
+- **Play again** leaves out players who left the game. They can join again with
+  the room code.
+- **One seat per phone.** Tapping "Create room" or "Join" twice no longer makes a
+  second room or seat (which also kept the server awake for nothing).
+- **Create room while the server wakes up:** an old saved game can no longer throw
+  you out of the new room.
+- A removed player's phone can no longer act for whoever takes that seat next.
+- **Playable cards come from the server,** so the hand is right after a special card
+  is led (Dragon, Juggler, Cloud, Shapeshifter, Vampire).
+- The table shows the announced colour, or Wizard / Jester, on the played card.
+
 ## 0.4.0 — 2026-12-26
 
 New look for the whole game: an old-world wizard style in two themes. The rules

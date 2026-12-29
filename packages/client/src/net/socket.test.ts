@@ -24,6 +24,7 @@ vi.mock('socket.io-client', () => ({ io: () => fake.sock }));
 import { ClientEvents } from '@wizarden/shared';
 import { STALE_CONNECTION_MS, getSocket, intents } from './socket.js';
 import { useGameStore } from '../store/gameStore.js';
+import { storage } from '../lib/storage.js';
 
 describe('socket: mobile reconnection behaviour', () => {
   beforeEach(() => {
@@ -45,7 +46,38 @@ describe('socket: mobile reconnection behaviour', () => {
   it('still lets Create/Join queue while connecting (e.g. server waking up)', () => {
     fake.sock.connected = false;
     intents.createRoom('Alice');
+    fake.sock.connected = true;
+    fake.sock.fire('connect');
     expect(fake.sock.emit).toHaveBeenCalledWith(ClientEvents.roomCreate, { name: 'Alice' });
+  });
+
+  it('impatient taps while the server wakes up: only the last one is sent, once', () => {
+    fake.sock.connected = false;
+    intents.createRoom('Alice');
+    intents.createRoom('Alice');
+    intents.joinRoom('Alice', 'ABCD');
+    fake.sock.connected = true;
+    fake.sock.fire('connect');
+    fake.sock.fire('connect'); // a later reconnect must not send it again
+    expect(fake.sock.emit.mock.calls).toEqual([
+      [ClientEvents.roomJoin, { name: 'Alice', code: 'ABCD' }],
+    ]);
+  });
+
+  it('a new room wins from an old saved game; without one the old game is rejoined', () => {
+    storage.setSession({ token: 'old', roomCode: 'OLDX' });
+    try {
+      fake.sock.connected = false;
+      intents.createRoom('Alice');
+      fake.sock.connected = true;
+      fake.sock.fire('connect');
+      expect(fake.sock.emit.mock.calls).toEqual([[ClientEvents.roomCreate, { name: 'Alice' }]]);
+      fake.sock.emit.mockClear();
+      fake.sock.fire('connect');
+      expect(fake.sock.emit.mock.calls).toEqual([[ClientEvents.roomRejoin, { token: 'old' }]]);
+    } finally {
+      storage.clearSession();
+    }
   });
 
   it('sends normally when connected', () => {

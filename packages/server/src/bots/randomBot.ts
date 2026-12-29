@@ -3,10 +3,10 @@
 // PlayDecision), or a valid resolution for whatever decision the seat owes.
 // Never produces an illegal move. Randomness is fine here (debug only).
 
-import { SUITS, type Card, type PlayDecision, type Suit } from '@wizarden/shared';
+import { SUITS, type PlayChoice, type PlayDecision, type Suit } from '@wizarden/shared';
 import type { ResolvePayload } from '../engine/game.js';
 import { playerAt, type GameState } from '../engine/internalState.js';
-import { isLegalPlay, makeCtx } from '../engine/resolve.js';
+import { playableCards } from '../engine/resolve.js';
 
 export type BotMove =
   | { kind: 'bid'; bid: number }
@@ -17,12 +17,11 @@ const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.len
 const randInt = (maxInclusive: number): number => Math.floor(Math.random() * (maxInclusive + 1));
 const randSuit = (): Suit => pick(SUITS);
 
-function decisionForCard(card: Card): PlayDecision {
-  if (card.kind !== 'special') return { type: 'none' };
-  if (card.special === 'shapeshifter')
-    return { type: 'shapeshifter', as: pick(['wizard', 'jester'] as const) };
-  if (card.special === 'juggler' || card.special === 'cloud')
-    return { type: 'announceSuit', suit: randSuit() };
+const randAs = (): 'wizard' | 'jester' => pick(['wizard', 'jester'] as const);
+
+function declare(choice: PlayChoice | null): PlayDecision {
+  if (choice === 'wizardOrJester') return { type: 'shapeshifter', as: randAs() };
+  if (choice === 'suit') return { type: 'announceSuit', suit: randSuit() };
   return { type: 'none' };
 }
 
@@ -48,6 +47,10 @@ function resolvePayload(
     }
     case 'jugglerPass':
       return { cardId: pick(p.hand).id };
+    case 'copyChoice':
+      return decision.kind === 'copyChoice' && decision.choice === 'wizardOrJester'
+        ? { as: randAs() }
+        : { suit: randSuit() };
     default:
       return { suit: randSuit() };
   }
@@ -65,12 +68,8 @@ export function decideBotMove(game: GameState, seat: number): BotMove | null {
     return { kind: 'bid', bid: randInt(game.round?.cardsThisRound ?? 0) };
   }
 
-  if (game.phase === 'trick' && game.currentTurnSeat === seat && game.round) {
-    const ctx = makeCtx(game);
-    const legal = p.hand.filter((c) => isLegalPlay(p.hand, c, game.round!.currentTrick, ctx));
-    const card = pick(legal.length > 0 ? legal : p.hand);
-    return { kind: 'play', cardId: card.id, decision: decisionForCard(card) };
-  }
-
-  return null;
+  const playable = playableCards(game, seat);
+  if (playable.length === 0) return null;
+  const { cardId, choice } = pick(playable);
+  return { kind: 'play', cardId, decision: declare(choice) };
 }

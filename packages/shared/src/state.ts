@@ -2,7 +2,7 @@
 // the server broadcasts; the server's internal GameState is richer (full hands,
 // undealt pile, RNG state, outstanding-decision map) and is NOT defined here.
 
-import type { Card, PlayDecision, SpecialType, Suit } from './cards.js';
+import type { Card, PlayChoice, PlayDecision, SpecialType, Suit } from './cards.js';
 import type { PendingDecision } from './decisions.js';
 import type { GameMode } from './constants.js';
 
@@ -49,8 +49,22 @@ export interface RoundResult {
 // What a given client receives (their own hand is included; others' hands are counts):
 /** A trick that just finished, shown briefly so everyone sees the last card + winner. */
 export interface CompletedTrick {
-  plays: TrickPlay[];
+  plays: TrickPlay[]; // as played, so the winning card is always the one shown
   winnerSeat: number | null; // null = no winner (e.g. voided by the Bomb)
+  swap: WitchSwap | null; // what the Witch took out of this trick, if anything
+}
+
+/** Public, like at a real table: the card taken from the trick and the one put back. */
+export interface WitchSwap {
+  seat: number;
+  taken: Card;
+  given: Card;
+}
+
+/** A card you may play right now, and what you have to declare with it (if anything). */
+export interface PlayableCard {
+  cardId: string;
+  choice: PlayChoice | null;
 }
 
 export interface ClientGameState {
@@ -59,6 +73,7 @@ export interface ClientGameState {
   players: PlayerPublic[];
   yourSeat: number;
   yourHand: Card[]; // empty in lobby
+  playable: PlayableCard[]; // the cards YOU may play now; empty when it's not your turn to play
   roundNumber: number; // 1-based
   totalRounds: number; // fixed at game start; unchanged if players later leave
   gameMode: GameMode; // full | half (§23.3)

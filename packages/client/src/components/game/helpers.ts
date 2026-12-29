@@ -1,23 +1,6 @@
-// Pure view helpers for the game screen. Legality here only GATES the UI (dims
-// unplayable cards); the server re-validates every play and stays authoritative.
+// Pure view helpers for the game screen. No rules here: which cards you may play
+// (and what they need declared) comes from the server in `game.playable`.
 import type { Card, ClientGameState, PlayerPublic, Suit } from '@wizarden/shared';
-
-type Trick = ClientGameState['currentTrick'];
-
-function ledSuitOf(trick: Trick): { suit: Suit | null; freed: boolean } {
-  for (const p of trick) {
-    if (p.card.kind === 'wizard') return { suit: null, freed: true };
-    if (p.card.kind === 'number') return { suit: p.card.suit, freed: false };
-  }
-  return { suit: null, freed: false };
-}
-
-export function isPlayable(card: Card, hand: Card[], trick: Trick): boolean {
-  if (card.kind !== 'number') return true;
-  const { suit, freed } = ledSuitOf(trick);
-  if (freed || suit === null || card.suit === suit) return true;
-  return !hand.some((c) => c.kind === 'number' && c.suit === suit);
-}
 
 const KIND_ORDER: Record<Card['kind'], number> = { jester: 0, number: 1, special: 2, wizard: 3 };
 const SUIT_ORDER: Record<Suit, number> = { red: 0, blue: 1, green: 2, yellow: 3 };

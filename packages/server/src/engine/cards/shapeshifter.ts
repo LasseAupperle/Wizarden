@@ -11,6 +11,7 @@ function declaredAs(decision: { type: string; as?: 'wizard' | 'jester' }): 'wiza
 export const shapeshifter: CardBehavior = {
   special: 'shapeshifter',
   onTrumpFlip: () => ({ type: 'chooseTrump' }),
+  playChoice: () => 'wizardOrJester',
   identity: (play): Effective =>
     declaredAs(play.decision) === 'wizard' ? { kind: 'wizard' } : { kind: 'jester' },
   leadConstraint: (play): LeadConstraint =>

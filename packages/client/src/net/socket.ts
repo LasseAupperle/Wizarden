@@ -41,6 +41,13 @@ function forceReconnect(s: Socket): void {
   s.connect();
 }
 
+/**
+ * "Create room" / "Join" tapped before the connection is up (the server can take
+ * a minute to wake): sent once it is. Only the last tap counts, so tapping again
+ * out of impatience doesn't make a second room.
+ */
+let queuedEntry: { event: string; payload: unknown } | null = null;
+
 function store() {
   return useGameStore.getState();
 }
@@ -73,8 +80,13 @@ export function getSocket(): Socket {
     lastServerPingAt = Date.now();
     if (wakingTimer) clearTimeout(wakingTimer);
     store().setConnection('connected');
+    const entry = queuedEntry;
+    queuedEntry = null;
     const session = storage.getSession();
-    if (session) socket!.emit(ClientEvents.roomRejoin, { token: session.token });
+    // Going to a new room beats going back to an old game. Doing both could throw
+    // the player out of the room they just made ("the server restarted").
+    if (entry) socket!.emit(entry.event, entry.payload);
+    else if (session) socket!.emit(ClientEvents.roomRejoin, { token: session.token });
   });
 
   socket.on('disconnect', () => store().setConnection('reconnecting'));
@@ -124,16 +136,20 @@ export function getSocket(): Socket {
 
 // ---- intents (client -> server) ----
 
-// Intents that make sense before you have a seat: Socket.IO may buffer these
-// while connecting (e.g. tapping "Create room" while the server wakes up).
-const BUFFERABLE = new Set<string>([ClientEvents.roomCreate, ClientEvents.roomJoin]);
+// Intents that make sense before you have a seat: these wait for the connection
+// (e.g. tapping "Create room" while the server wakes up).
+const QUEUEABLE = new Set<string>([ClientEvents.roomCreate, ClientEvents.roomJoin]);
 
 const emit = (event: string, payload: unknown): void => {
   const s = getSocket();
   // In-room actions (bids, plays, …) are NOT queued while offline: Socket.IO
   // would replay them on reconnect *before* room:rejoin, where they'd fail.
   // Tell the player instead; they can tap again once reconnected.
-  if (!s.connected && !BUFFERABLE.has(event)) {
+  if (!s.connected && QUEUEABLE.has(event)) {
+    queuedEntry = { event, payload };
+    return;
+  }
+  if (!s.connected) {
     store().pushToast(translate(store().settings.language, 'offlineNotSent'));
     return;
   }

@@ -3,7 +3,15 @@
 // (cloudAdjust / witchSwap / jugglerPass). Never branches on card identity —
 // it iterates the registry for specials present in the trick.
 
-import type { Card, Suit, TrickPlay } from '@wizarden/shared';
+import {
+  SUITS,
+  type Card,
+  type PlayableCard,
+  type PlayChoice,
+  type PlayDecision,
+  type Suit,
+  type TrickPlay,
+} from '@wizarden/shared';
 import { getBehavior } from './cards/registry.js';
 import {
   RESOLVE_STAGES,
@@ -151,18 +159,34 @@ export function isLegalPlay(
   return !hand.some((c) => c.kind === 'number' && c.suit === ledSuit);
 }
 
+/** What the player must declare when playing `card` now, or null. */
+export function playChoiceOf(card: Card, ctx: EngineCtx): PlayChoice | null {
+  return card.kind === 'special' ? (getBehavior(card.special).playChoice?.(ctx) ?? null) : null;
+}
+
+/** Does `decision` answer `choice`? */
+export function answersChoice(choice: PlayChoice, decision: PlayDecision): boolean {
+  return choice === 'suit'
+    ? decision.type === 'announceSuit' && SUITS.includes(decision.suit)
+    : decision.type === 'shapeshifter' && (decision.as === 'wizard' || decision.as === 'jester');
+}
+
+/** The cards `seat` may play right now, each with what has to be declared. */
+export function playableCards(state: GameState, seat: number): PlayableCard[] {
+  if (state.phase !== 'trick' || state.currentTurnSeat !== seat || !state.round) return [];
+  const ctx = makeCtx(state);
+  const hand = playerAt(state, seat)!.hand;
+  return hand
+    .filter((c) => isLegalPlay(hand, c, state.round!.currentTrick, ctx))
+    .map((c) => ({ cardId: c.id, choice: playChoiceOf(c, ctx) }));
+}
+
 // ---- staged resolution (resumable) ----
 
-function specialsInTrick(state: GameState): CardBehavior[] {
-  const seen = new Set<string>();
-  const out: CardBehavior[] = [];
-  for (const p of state.round!.currentTrick) {
-    if (p.card.kind === 'special' && !seen.has(p.card.special)) {
-      seen.add(p.card.special);
-      out.push(getBehavior(p.card.special));
-    }
-  }
-  return out;
+function specialsInTrick(state: GameState): { behavior: CardBehavior; play: TrickPlay }[] {
+  return state.round!.currentTrick.flatMap((play) =>
+    play.card.kind === 'special' ? [{ behavior: getBehavior(play.card.special), play }] : [],
+  );
 }
 
 /** Begin resolving a completed trick: determine the would-be winner, then run stages. */
@@ -173,7 +197,14 @@ export function resolveTrick(state: GameState): void {
   const plays = round.currentTrick.map((p) => ({ seat: p.seat, eff: ctx.identityOf(p) }));
   const wouldBe = determineWinner(plays, ledSuit, round.trumpSuit);
 
-  round.resolution = { wouldBeWinner: wouldBe, voided: false, stageIndex: 0, jugglerPasses: {} };
+  round.resolution = {
+    wouldBeWinner: wouldBe,
+    voided: false,
+    stageIndex: 0,
+    jugglerPasses: {},
+    playsAsPlayed: [...round.currentTrick],
+    swap: null,
+  };
   state.phase = 'trickResolving';
   state.currentTurnSeat = null;
   continueResolution(state);
@@ -190,8 +221,8 @@ export function continueResolution(state: GameState): void {
     ctx.wouldBeWinnerSeat = res.wouldBeWinner;
     ctx.voided = res.voided;
 
-    for (const behavior of specialsInTrick(state)) {
-      if (behavior.handlesStage?.(stage)) behavior.onStage?.(stage, ctx);
+    for (const { behavior, play } of specialsInTrick(state)) {
+      if (behavior.handlesStage?.(stage, ctx)) behavior.onStage?.(stage, ctx, play);
     }
     res.voided = ctx.voided;
     res.stageIndex++;
@@ -213,8 +244,10 @@ export function finalizeTrick(state: GameState): void {
   state.trickSeq = (state.trickSeq ?? 0) + 1;
   round.lastTrick = {
     seq: state.trickSeq,
-    plays: round.currentTrick,
+    // As played: after a Witch swap the trick holds a card that never competed.
+    plays: res.playsAsPlayed,
     winnerSeat: res.voided ? null : res.wouldBeWinner,
+    swap: res.swap,
   };
   round.currentTrick = [];
 
